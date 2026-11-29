@@ -34,6 +34,11 @@ struct StudioView: View {
                 .onDrop(of: [.data], isTargeted: nil, perform: handleDrop)
             quickPanel
         }
+        // iPad drops a principal toolbar item under the title and the drawing tools.
+        // Front | Back sits on the canvas chrome so it stays visible without a menu.
+        .safeAreaInset(edge: .top, spacing: 0) {
+            figureViewControl
+        }
         .navigationTitle(design.name)
         .navigationBarTitleDisplayMode(.inline)
         .toolbar { toolbar }
@@ -52,7 +57,7 @@ struct StudioView: View {
 
     private var quickPanel: some View {
         VStack(spacing: 14) {
-            VerticalSlider(value: sizeBinding, range: 0.5...max(controller.activeBrush.maxSize, 1), label: "Brush size")
+            VerticalSlider(value: sizeBinding, range: 0.5...max(controller.activeBrush.maxSize, 1), label: sizeLabel)
                 .frame(height: 200)
             Button {
                 controller.tool = controller.tool == .eyedropper ? .brush : .eyedropper
@@ -62,7 +67,7 @@ struct StudioView: View {
                     .background(controller.tool == .eyedropper ? Studio.madder.opacity(0.3) : Studio.card, in: RoundedRectangle(cornerRadius: 8))
             }
             .accessibilityLabel("Eyedropper")
-            VerticalSlider(value: opacityBinding, range: 0.02...1, label: "Brush opacity")
+            VerticalSlider(value: opacityBinding, range: 0.02...1, label: opacityLabel)
                 .frame(height: 160)
         }
         .padding(.leading, 10)
@@ -80,17 +85,70 @@ struct StudioView: View {
         })
     }
 
+    private var sizeLabel: String {
+        switch controller.tool {
+        case .smudge: return "Smudge size"
+        case .eraser: return "Eraser size"
+        default: return "Brush size"
+        }
+    }
+
+    private var opacityLabel: String {
+        switch controller.tool {
+        case .smudge: return "Smudge strength"
+        case .fill: return "Fill opacity"
+        case .eraser: return "Eraser opacity"
+        default: return "Brush opacity"
+        }
+    }
+
+    @ViewBuilder
+    private func mirrorAxisLabel(_ title: String, _ axis: MirrorAxis) -> some View {
+        if controller.mirror.axis == axis {
+            Label(title, systemImage: "checkmark")
+        } else {
+            Text(title)
+        }
+    }
+
     // MARK: - Toolbar
+
+    /// Front and back are separate layer stacks. The control calls `switchView`.
+    private var figureViewSelection: Binding<FigureView> {
+        Binding(get: { controller.view }, set: { controller.switchView(to: $0) })
+    }
+
+    private var figureViewPicker: some View {
+        Picker("Figure view", selection: figureViewSelection) {
+            ForEach(FigureView.allCases) { view in
+                Text(view.label).tag(view)
+            }
+        }
+        .pickerStyle(.segmented)
+    }
+
+    /// Warm gray of the drawing surface, so the switch reads as part of the canvas.
+    private var canvasSurround: Color {
+        Color(.sRGB, red: 0.86, green: 0.84, blue: 0.81)
+    }
+
+    private var figureViewControl: some View {
+        figureViewPicker
+            .frame(width: 220)
+            .padding(5)
+            .background(Studio.card, in: RoundedRectangle(cornerRadius: 11, style: .continuous))
+            .overlay(
+                RoundedRectangle(cornerRadius: 11, style: .continuous)
+                    .stroke(Studio.ink.opacity(0.12), lineWidth: 1)
+            )
+            .accessibilityIdentifier("studio-figure-view")
+            .padding(.vertical, 8)
+            .frame(maxWidth: .infinity)
+            .background(canvasSurround)
+    }
 
     @ToolbarContentBuilder
     private var toolbar: some ToolbarContent {
-        ToolbarItem(placement: .principal) {
-            Picker("View", selection: Binding(get: { controller.view }, set: { controller.switchView(to: $0) })) {
-                ForEach(FigureView.allCases) { Text($0.label).tag($0) }
-            }
-            .pickerStyle(.segmented)
-            .frame(width: 180)
-        }
         ToolbarItemGroup(placement: .topBarTrailing) {
             Button("Undo", systemImage: "arrow.uturn.backward") { controller.undoLast() }.disabled(!controller.canUndo)
             Button("Redo", systemImage: "arrow.uturn.forward") { controller.redoLast() }.disabled(!controller.canRedo)
@@ -107,8 +165,36 @@ struct StudioView: View {
                 Image(systemName: "eraser").symbolVariant(controller.tool == .eraser ? .fill : .none)
             }
             .accessibilityLabel("Eraser")
+            Button {
+                controller.tool = controller.tool == .fill ? .brush : .fill
+            } label: {
+                Image(systemName: controller.tool == .fill ? "drop.fill" : "drop")
+                    .foregroundStyle(controller.tool == .fill ? Studio.madder : Studio.ink)
+            }
+            .accessibilityLabel("Fill")
+            Button {
+                controller.tool = controller.tool == .smudge ? .brush : .smudge
+            } label: {
+                Image(systemName: "hand.draw").symbolVariant(controller.tool == .smudge ? .fill : .none)
+                    .foregroundStyle(controller.tool == .smudge ? Studio.madder : Studio.ink)
+            }
+            .accessibilityLabel("Smudge")
+            Menu {
+                Toggle("Mirror", isOn: Binding(get: { controller.mirror.enabled }, set: { controller.mirror.enabled = $0 }))
+                Button { controller.setMirrorAxis(.vertical) } label: { mirrorAxisLabel("Vertical", .vertical) }
+                Button { controller.setMirrorAxis(.horizontal) } label: { mirrorAxisLabel("Horizontal", .horizontal) }
+                Button { controller.setMirrorAxis(.both) } label: { mirrorAxisLabel("Both", .both) }
+                Button("Center the axis") { controller.centerMirror() }
+                Section("Move it") {
+                    Text("Drag the dashed line, or the handle at its end.")
+                }
+            } label: {
+                Image(systemName: controller.mirror.symbolName)
+                    .foregroundStyle(controller.mirror.enabled ? Studio.madder : Studio.ink)
+            }
+            .accessibilityLabel("Mirror")
             Button("Layers", systemImage: "square.3.layers.3d") { showLayers = true }
-                .popover(isPresented: $showLayers) { LayersPanel(controller: controller, hasAIImage: croquis?.aiImage(controller.view) != nil) }
+                .popover(isPresented: $showLayers) { LayersPanel(controller: controller) }
             Button {
                 showColor = true
             } label: {
@@ -126,7 +212,7 @@ struct StudioView: View {
                 Button("Front and back side by side (PNG)", systemImage: "rectangle.split.2x1") { exportSideBySide(pdf: false) }
                 Button("Front and back side by side (PDF)", systemImage: "rectangle.split.2x1.fill") { exportSideBySide(pdf: true) }
                 Button("Blank croquis template (PDF)", systemImage: "figure.stand") { exportTemplate() }
-                Button("Croquis Me file with layers", systemImage: "square.stack.3d.up") { exportDocument() }
+                Button("My Croquis Catalog file with layers", systemImage: "square.stack.3d.up") { exportDocument() }
                 Button("Photoshop PSD (coming later)", systemImage: "square.stack") {}.disabled(true)
             } label: {
                 Image(systemName: "ellipsis.circle")
@@ -138,9 +224,9 @@ struct StudioView: View {
     // MARK: - Setup and saving
 
     private func setUp() {
-        controller.referenceProvider = { view, useAI in
+        controller.referenceProvider = { view in
             guard let croquis else { return nil }
-            return ImageTools.referenceImage(croquis: croquis, view: view, useAI: useAI)
+            return ImageTools.referenceImage(croquis: croquis, view: view)
         }
         controller.colorUsed = { color in palettes.use(color) }
         controller.refreshReference()

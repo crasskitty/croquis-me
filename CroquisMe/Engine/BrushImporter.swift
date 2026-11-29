@@ -62,7 +62,7 @@ enum BrushImporter {
         case "abr":
             throw BrushImportError.unsupported("Photoshop .abr brushes are not supported yet. Export the brush tip from Photoshop as a PNG and import that instead.")
         default:
-            throw BrushImportError.unsupported("Croquis Me can import .brush, .brushset, .croquisbrush and PNG/JPEG tips.")
+            throw BrushImportError.unsupported("My Croquis Catalog can import .brush, .brushset, .croquisbrush and PNG/JPEG tips.")
         }
     }
 }

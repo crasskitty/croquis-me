@@ -5,7 +5,7 @@
 	<key>CFBundleDevelopmentRegion</key>
 	<string>$(DEVELOPMENT_LANGUAGE)</string>
 	<key>CFBundleDisplayName</key>
-	<string>Croquis Me</string>
+	<string>My Croquis Catalog</string>
 	<key>CFBundleExecutable</key>
 	<string>$(EXECUTABLE_NAME)</string>
 	<key>CFBundleIconName</key>
@@ -28,19 +28,8 @@
 	<true/>
 	<key>LSSupportsOpeningDocumentsInPlace</key>
 	<false/>
-	<key>NSAppTransportSecurity</key>
-	<dict>
-		<key>NSAllowsLocalNetworking</key>
-		<true/>
-	</dict>
-	<key>NSCameraUsageDescription</key>
-	<string>Croquis Me uses the camera so you can take a full-length photo to shape your croquis. The photo stays on this iPad.</string>
-	<key>NSLocalNetworkUsageDescription</key>
-	<string>Croquis Me connects to your own ComfyUI or Stable Diffusion computer on your network, only if you turn on AI rendering.</string>
 	<key>NSPhotoLibraryAddUsageDescription</key>
-	<string>Croquis Me can save exported drawings to your photo library when you choose Save Image.</string>
-	<key>NSPhotoLibraryUsageDescription</key>
-	<string>Croquis Me uses your photo library so you can pick a full-length photo to shape your croquis. The photo stays on this iPad.</string>
+	<string>My Croquis Catalog can save exported drawings to your photo library when you choose Save Image.</string>
 	<key>UIApplicationSceneManifest</key>
 	<dict>
 		<key>UIApplicationSupportsMultipleScenes</key>
@@ -71,7 +60,7 @@
 				<string>public.data</string>
 			</array>
 			<key>UTTypeDescription</key>
-			<string>Croquis Me Brush</string>
+			<string>My Croquis Catalog Brush</string>
 			<key>UTTypeIdentifier</key>
 			<string>com.ashleyneale.croquisme.brush</string>
 			<key>UTTypeTagSpecification</key>
@@ -89,7 +78,7 @@
 				<string>public.archive</string>
 			</array>
 			<key>UTTypeDescription</key>
-			<string>Croquis Me Drawing</string>
+			<string>My Croquis Catalog Drawing</string>
 			<key>UTTypeIdentifier</key>
 			<string>com.ashleyneale.croquisme.document</string>
 			<key>UTTypeTagSpecification</key>

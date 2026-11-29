@@ -15,8 +15,6 @@ final class Croquis {
     var modeRaw: String = FigureMode.fashion.rawValue
     var poseRaw: String = FigurePose.standing.rawValue
     var styleJSON: Data = Data()
-    @Attribute(.externalStorage) var frontAIImage: Data?
-    @Attribute(.externalStorage) var backAIImage: Data?
     @Relationship(deleteRule: .cascade, inverse: \Design.croquis) var designs: [Design] = []
 
     init(name: String) {
@@ -63,18 +61,11 @@ final class Croquis {
         CroquisGeometry.make(proportions: resolved.proportions, mode: mode, pose: pose, view: view)
     }
 
-    func aiImage(_ view: FigureView) -> Data? { view == .front ? frontAIImage : backAIImage }
-
-    func setAIImage(_ data: Data?, for view: FigureView) {
-        if view == .front { frontAIImage = data } else { backAIImage = data }
-        touch()
-    }
-
     var inputSummary: String {
         let hasPhoto = landmarksJSON != nil
         let count = measurements.filledCount
         switch (hasPhoto, count) {
-        case (false, 0): return "Average figure. Add a photo or measurements."
+        case (false, 0): return "Average figure. Add your measurements."
         case (true, 0): return "From your photo"
         case (false, _): return "\(count) measurement\(count == 1 ? "" : "s")"
         case (true, _): return "Photo + \(count) measurement\(count == 1 ? "" : "s")"

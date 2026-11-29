@@ -1,113 +1,76 @@
-import PhotosUI
 import SwiftUI
 
-/// Photo, measurements, or both. Measurements override what the photo estimated; the photo fills the gaps.
+/// Measurements for one croquis. The figure is built from what is typed here.
 struct BodyInputView: View {
     @Bindable var croquis: Croquis
     @Environment(\.dismiss) private var dismiss
     @AppStorage(UnitPreference.key) private var unitRaw = LengthUnit.inches.rawValue
-    @State private var photoItem: PhotosPickerItem?
-    @State private var showCamera = false
-    @State private var detecting = false
-    @State private var photoError: String?
     @State private var texts: [BodyMeasurements.Field: String] = [:]
+    @State private var feetDraft = ""
+    @State private var inchesDraft = ""
     @State private var showExtras = false
 
     private var unit: LengthUnit { LengthUnit(rawValue: unitRaw) ?? .inches }
 
+    /// Side by side only when the form keeps about 380pt beside the 320pt preview, so labels stay on one line.
+    private let sideBySideMinWidth: CGFloat = 700
+    private let previewColumnWidth: CGFloat = 320
+
     var body: some View {
         NavigationStack {
-            HStack(alignment: .top, spacing: 0) {
-                Form {
-                    photoSection
-                    measurementSection
-                    sourcesSection
+            GeometryReader { geo in
+                Group {
+                    if geo.size.width >= sideBySideMinWidth {
+                        HStack(alignment: .top, spacing: 0) {
+                            measurementForm
+                            figurePreview.frame(width: previewColumnWidth)
+                        }
+                    } else {
+                        VStack(spacing: 0) {
+                            figurePreview.frame(height: 220)
+                            measurementForm
+                        }
+                    }
                 }
-                FrontBackPreview(croquis: croquis)
-                    .padding()
-                    .frame(width: 320)
-                    .background(Studio.linen)
+                .frame(width: geo.size.width, height: geo.size.height, alignment: .top)
             }
-            .navigationTitle("Photo and measurements")
+            .navigationTitle("Measurements")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .confirmationAction) { Button("Done") { commitAll(); dismiss() } }
             }
             .onAppear(perform: loadTexts)
             .onChange(of: unitRaw) { _, _ in loadTexts() }
-            .onChange(of: photoItem) { _, item in
-                guard let item else { return }
-                Task {
-                    if let data = try? await item.loadTransferable(type: ImportedPhoto.self)?.data, let image = UIImage(data: data) {
-                        await process(image)
-                    }
-                }
-            }
-            .fullScreenCover(isPresented: $showCamera) {
-                CameraPicker { image in Task { await process(image) } }.ignoresSafeArea()
-            }
         }
     }
 
-    // MARK: Photo
-
-    private var photoSection: some View {
-        Section {
-            if let data = croquis.photoJPEG, let image = UIImage(data: data) {
-                HStack(alignment: .top, spacing: 16) {
-                    ZStack {
-                        Image(uiImage: image).resizable().scaledToFit()
-                        if let landmarks = croquis.landmarks { LandmarkOverlay(landmarks: landmarks) }
-                    }
-                    .frame(height: 260)
-                    VStack(alignment: .leading, spacing: 8) {
-                        if let estimate = croquis.photoEstimate {
-                            Text("Found your shoulders, hips, knees and ankles.").font(.subheadline)
-                            ForEach(estimate.notes, id: \.self) { Text($0).font(.caption).foregroundStyle(Studio.inkSecondary) }
-                        } else if croquis.landmarks != nil {
-                            Text("The photo was read, but not enough of your body was found.").font(.subheadline)
-                        }
-                        Button("Remove photo", role: .destructive) {
-                            croquis.photoJPEG = nil
-                            croquis.landmarks = nil
-                        }
-                    }
-                }
-            }
-            HStack {
-                PhotosPicker(selection: $photoItem, matching: .images) {
-                    Label("Choose photo", systemImage: "photo.on.rectangle")
-                }
-                if UIImagePickerController.isSourceTypeAvailable(.camera) {
-                    Button("Take photo", systemImage: "camera") { showCamera = true }
-                }
-                if detecting { ProgressView().padding(.leading) }
-            }
-            if let photoError { Text(photoError).font(.caption).foregroundStyle(Studio.madder) }
-        } header: {
-            Text("Photo")
-        } footer: {
-            Text("Stand facing the camera, whole body in frame from head to feet, arms a little away from your sides, in fitted clothes or underwear. The photo is read on this iPad with Apple Vision and never leaves it unless you turn on AI rendering and choose to send it.")
+    private var measurementForm: some View {
+        Form {
+            measurementSection
+            sourcesSection
         }
     }
 
-    @MainActor
-    private func process(_ image: UIImage) async {
-        detecting = true
-        photoError = nil
-        defer { detecting = false }
-        guard let jpeg = ImageTools.uprightJPEG(from: image), let upright = UIImage(data: jpeg)?.cgImage else {
-            photoError = "That photo could not be opened."
-            return
+    private var figurePreview: some View {
+        VStack(spacing: 6) {
+            FrontBackPreview(croquis: croquis)
+            Text(figureHeightCaption)
+                .font(.caption.weight(.semibold))
+                .monospacedDigit()
+                .foregroundStyle(Studio.ink)
+                .accessibilityIdentifier("height-figure-caption")
         }
-        do {
-            let landmarks = try await Task.detached(priority: .userInitiated) { try PoseDetector.detect(in: upright) }.value
-            croquis.photoJPEG = jpeg
-            croquis.landmarks = landmarks
-            if PhotoEstimate(landmarks: landmarks) == nil { photoError = "Your full body was not found. Try a photo with your head and feet in frame." }
-        } catch {
-            photoError = error.localizedDescription
+        .padding(.horizontal)
+        .padding(.vertical, 8)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .background(Studio.linen)
+    }
+
+    private var figureHeightCaption: String {
+        if let inches = croquis.measurements.height {
+            return unit.formatHeight(inches: inches)
         }
+        return "Height not set"
     }
 
     // MARK: Measurements
@@ -118,47 +81,166 @@ struct BodyInputView: View {
                 ForEach(LengthUnit.allCases) { Text($0.displayName).tag($0.rawValue) }
             }
             .pickerStyle(.segmented)
-            ForEach(BodyMeasurements.Field.allCases.filter(\.isCore)) { field in fieldRow(field) }
+            if unit == .inches {
+                heightEditor
+            }
+            ForEach(BodyMeasurements.Field.allCases.filter { field in
+                field.isCore && (field != .height || unit != .inches)
+            }) { field in fieldRow(field) }
             DisclosureGroup("More measurements (optional)", isExpanded: $showExtras) {
                 ForEach(BodyMeasurements.Field.allCases.filter { !$0.isCore }) { field in fieldRow(field) }
             }
         } header: {
             Text("Measurements")
         } footer: {
-            Text("Anything you type wins over the photo. Leave a field empty to use the photo's estimate, shown in grey.")
+            Text("Leave a field empty to use the average figure for that proportion.")
         }
     }
 
-    private func fieldRow(_ field: BodyMeasurements.Field) -> some View {
-        let estimate = photoEstimate(for: field)
-        return VStack(alignment: .leading, spacing: 2) {
-            HStack {
-                Text(field.label)
-                Spacer()
-                TextField(estimate.map { unit.format(inches: $0) } ?? unit.shortLabel, text: binding(for: field))
-                    .keyboardType(.decimalPad)
+    /// Inches-mode height is two fields, labeled ft and in. Feet is a whole number.
+    /// Inches run from 0 to 11.5 in half-inch steps. A new croquis leaves both blank.
+    private var heightEditor: some View {
+        VStack(alignment: .leading, spacing: 2) {
+            HStack(alignment: .firstTextBaseline, spacing: 6) {
+                Text("Height")
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.85)
+                    .layoutPriority(1)
+                Spacer(minLength: 12)
+                TextField("", text: feetDraftBinding)
+                    .keyboardType(.numberPad)
+                    .textInputAutocapitalization(.never)
+                    .autocorrectionDisabled()
                     .multilineTextAlignment(.trailing)
-                    .frame(width: 140)
-                    .onSubmit { commit(field) }
-                Text(unit.shortLabel).foregroundStyle(Studio.inkSecondary).frame(width: 26, alignment: .leading)
+                    .monospacedDigit()
+                    .frame(width: 52)
+                    .accessibilityIdentifier("height-feet")
+                    .accessibilityLabel("Feet")
+                Text("ft")
+                    .foregroundStyle(Studio.inkSecondary)
+                    .lineLimit(1)
+                    .accessibilityIdentifier("height-feet-label")
+                TextField("", text: inchesDraftBinding)
+                    .keyboardType(.decimalPad)
+                    .textInputAutocapitalization(.never)
+                    .autocorrectionDisabled()
+                    .multilineTextAlignment(.trailing)
+                    .monospacedDigit()
+                    .frame(width: 64)
+                    .accessibilityIdentifier("height-inches")
+                    .accessibilityLabel("Inches")
+                Text("in")
+                    .foregroundStyle(Studio.inkSecondary)
+                    .lineLimit(1)
+                    .frame(width: 28, alignment: .leading)
+                    .accessibilityIdentifier("height-inches-label")
             }
-            Text(field.help).font(.caption2).foregroundStyle(Studio.inkSecondary)
+            Text(helpText(.height))
+                .font(.caption2)
+                .foregroundStyle(Studio.inkSecondary)
+            if let warning = heightWarning {
+                Text(warning).font(.caption2).foregroundStyle(Studio.madder)
+            }
+        }
+    }
+
+    private var feetDraftBinding: Binding<String> {
+        Binding(get: { feetDraft }, set: { feetDraft = $0; commitHeightDrafts() })
+    }
+
+    private var inchesDraftBinding: Binding<String> {
+        Binding(get: { inchesDraft }, set: { inchesDraft = $0; commitHeightDrafts() })
+    }
+
+    private var heightWarning: String? {
+        let feetText = feetDraft.trimmingCharacters(in: .whitespacesAndNewlines)
+        let inchesText = inchesDraft.trimmingCharacters(in: .whitespacesAndNewlines)
+        if feetText.isEmpty || inchesText.isEmpty { return nil }
+        if draftLooksUnfinished(feetDraft) || draftLooksUnfinished(inchesDraft) { return nil }
+        if HeightAdjust.wholeFeet(from: feetText) == nil { return "Feet is a whole number." }
+        guard let feet = HeightAdjust.wholeFeet(from: feetText),
+              let inches = HeightAdjust.halfInches(from: inchesText) else {
+            return "Inches go from 0 to 11.5, by half inches."
+        }
+        let total = Double(feet) * 12 + inches
+        return BodyMeasurements.Field.height.plausibleInches.contains(total) ? nil : "That looks unusual; check the unit."
+    }
+
+    private func draftLooksUnfinished(_ text: String) -> Bool {
+        if let last = text.last, last == "." || last == "," || last == "/" || last == " " { return true }
+        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        return trimmed.contains(" ") && !trimmed.contains("/")
+    }
+
+    /// Writes total inches as soon as both fields are a plausible height. Clears height when both are empty.
+    private func commitHeightDrafts() {
+        let feetText = feetDraft.trimmingCharacters(in: .whitespacesAndNewlines)
+        let inchesText = inchesDraft.trimmingCharacters(in: .whitespacesAndNewlines)
+        if feetText.isEmpty && inchesText.isEmpty {
+            if croquis.measurements.height != nil { setHeight(nil) }
+            return
+        }
+        guard let feet = HeightAdjust.wholeFeet(from: feetText),
+              let inches = HeightAdjust.halfInches(from: inchesText) else { return }
+        let raw = Double(feet) * 12 + inches
+        guard BodyMeasurements.Field.height.plausibleInches.contains(raw) else { return }
+        let next = HeightAdjust.normalized(raw)
+        if let current = croquis.measurements.height, abs(current - next) < 0.001 { return }
+        setHeight(next)
+    }
+
+    private func setHeight(_ inches: Double?) {
+        var measurements = croquis.measurements
+        measurements.height = inches.map { HeightAdjust.normalized($0) }
+        croquis.measurements = measurements
+    }
+
+    private func fieldRow(_ field: BodyMeasurements.Field) -> some View {
+        let heightInFeet = field == .height && unit == .inches
+        return VStack(alignment: .leading, spacing: 2) {
+            HStack(alignment: .firstTextBaseline, spacing: 8) {
+                Text(field.label)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.85)
+                    .layoutPriority(1)
+                Spacer(minLength: 12)
+                TextField("", text: binding(for: field))
+                    .keyboardType(heightInFeet ? .default : .decimalPad)
+                    .textInputAutocapitalization(.never)
+                    .autocorrectionDisabled()
+                    .multilineTextAlignment(.trailing)
+                    .frame(minWidth: 72, maxWidth: heightInFeet ? 180 : 140)
+                    .onSubmit { commit(field) }
+                if !heightInFeet {
+                    Text(unit.shortLabel)
+                        .foregroundStyle(Studio.inkSecondary)
+                        .lineLimit(1)
+                        .frame(width: 28, alignment: .leading)
+                }
+            }
+            Text(helpText(field)).font(.caption2).foregroundStyle(Studio.inkSecondary)
             if let warning = warning(for: field) { Text(warning).font(.caption2).foregroundStyle(Studio.madder) }
         }
+    }
+
+    private func helpText(_ field: BodyMeasurements.Field) -> String {
+        if field == .height, unit == .inches {
+            return "\(field.help) Type feet, then inches from 0 to 11.5 in half-inch steps. Clear both fields to leave height unset."
+        }
+        return field.help
     }
 
     private func binding(for field: BodyMeasurements.Field) -> Binding<String> {
         Binding(get: { texts[field] ?? "" }, set: { texts[field] = $0; commit(field) })
     }
 
-    private func photoEstimate(for field: BodyMeasurements.Field) -> Double? {
-        guard let estimate = croquis.photoEstimate else { return nil }
-        return estimate.estimatedMeasurements(heightInches: croquis.measurements.height ?? ProportionResolver.assumedHeightInches)[field]
+    private func parsedInches(_ field: BodyMeasurements.Field, _ text: String) -> Double? {
+        field == .height ? unit.parseHeight(text) : unit.parse(text)
     }
 
     private func warning(for field: BodyMeasurements.Field) -> String? {
         guard let text = texts[field], !text.isEmpty else { return nil }
-        guard let inches = unit.parse(text) else { return "Not a number" }
+        guard let inches = parsedInches(field, text) else { return "Not a number" }
         return field.plausibleInches.contains(inches) ? nil : "That looks unusual; check the unit."
     }
 
@@ -167,7 +249,7 @@ struct BodyInputView: View {
         var m = croquis.measurements
         if text.trimmingCharacters(in: .whitespaces).isEmpty {
             m[field] = nil
-        } else if let inches = unit.parse(text), field.plausibleInches.contains(inches) {
+        } else if let inches = parsedInches(field, text), field.plausibleInches.contains(inches) {
             m[field] = inches
         } else {
             return
@@ -175,13 +257,29 @@ struct BodyInputView: View {
         croquis.measurements = m
     }
 
-    private func commitAll() { for field in BodyMeasurements.Field.allCases { commit(field) } }
+    private func commitAll() {
+        if unit == .inches { commitHeightDrafts() }
+        for field in BodyMeasurements.Field.allCases where field != .height || unit != .inches {
+            commit(field)
+        }
+    }
 
     private func loadTexts() {
         var result: [BodyMeasurements.Field: String] = [:]
         for field in BodyMeasurements.Field.allCases {
+            if field == .height, unit == .inches {
+                if let inches = croquis.measurements.height {
+                    let parts = HeightAdjust.parts(of: inches)
+                    feetDraft = String(parts.feet)
+                    inchesDraft = HeightAdjust.formatInchesPart(parts.inches)
+                } else {
+                    feetDraft = ""
+                    inchesDraft = ""
+                }
+                continue
+            }
             if let inches = croquis.measurements[field] {
-                result[field] = unit.format(inches: inches).replacingOccurrences(of: " \(unit.shortLabel)", with: "")
+                result[field] = unit.number(fromInches: inches)
             }
         }
         texts = result
@@ -204,23 +302,5 @@ struct BodyInputView: View {
             Text("Figure is \(String(format: "%.1f", resolved.proportions.headsTall)) heads tall in true-to-body mode.")
                 .font(.caption).foregroundStyle(Studio.inkSecondary)
         }
-    }
-}
-
-/// Dots on the detected joints, so it is clear what Vision found.
-struct LandmarkOverlay: View {
-    var landmarks: PhotoLandmarks
-
-    var body: some View {
-        GeometryReader { geo in
-            let fitted = ImageTools.aspectFit(CGSize(width: landmarks.imageWidth, height: landmarks.imageHeight), in: CGRect(origin: .zero, size: geo.size))
-            ForEach(Array(landmarks.joints.keys.sorted()), id: \.self) { key in
-                if let point = landmarks.joints[key] {
-                    Circle().fill(Studio.madder).frame(width: 7, height: 7)
-                        .position(x: fitted.minX + point.x * fitted.width, y: fitted.minY + point.y * fitted.height)
-                }
-            }
-        }
-        .allowsHitTesting(false)
     }
 }

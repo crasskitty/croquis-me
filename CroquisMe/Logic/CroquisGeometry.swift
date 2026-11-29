@@ -37,7 +37,7 @@ enum FigurePose: String, Codable, CaseIterable, Identifiable {
     }
 }
 
-/// OpenPose / COCO-18 keypoint order, named in the subject's own left and right.
+/// Body keypoints, named in the subject's own left and right.
 enum PoseKeypoint: Int, CaseIterable {
     case nose = 0, neck, rightShoulder, rightElbow, rightWrist, leftShoulder, leftElbow, leftWrist
     case rightHip, rightKnee, rightAnkle, leftHip, leftKnee, leftAnkle, rightEye, leftEye, rightEar, leftEar
@@ -275,7 +275,7 @@ enum CroquisGeometry {
         var body: CGPath = torso.union(neck).union(head)
         for leg in legs { body = body.union(leg) }
 
-        // MARK: Keypoints for pose maps
+        // MARK: Keypoints
         keypoints[.neck] = deform(CGPoint(x: 0, y: L(.shoulderLine)))
         keypoints[.nose] = CGPoint(x: 0, y: headH * 0.62)
         keypoints[.rightEye] = CGPoint(x: -headW * 0.2, y: headH * 0.48)

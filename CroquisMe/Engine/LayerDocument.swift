@@ -35,7 +35,6 @@ struct LayerStack: Codable, Equatable {
     var activeLayerID: UUID?
     var showReference = true
     var referenceOpacity: Double = 0.85
-    var referenceUsesAI = false
 
     static func starter() -> LayerStack {
         let sketch = LayerInfo(name: "Sketch")
@@ -59,7 +58,7 @@ struct StudioDocument {
 
     struct Manifest: Codable {
         var formatVersion = 1
-        var app = "Croquis Me"
+        var app = "My Croquis Catalog"
         var canvasWidth = StudioDocument.canvasWidth
         var canvasHeight = StudioDocument.canvasHeight
         var front: LayerStack
@@ -96,7 +95,7 @@ struct StudioDocument {
 
     static func decode(_ data: Data) throws -> StudioDocument {
         let zip = try ZipArchive(data: data)
-        guard let manifestData = try zip.contents(of: "manifest.json") else { throw BrushImportError.unsupported("This is not a Croquis Me document.") }
+        guard let manifestData = try zip.contents(of: "manifest.json") else { throw BrushImportError.unsupported("This is not a My Croquis Catalog document.") }
         let manifest = try JSONDecoder().decode(Manifest.self, from: manifestData)
         var pngs: [String: Data] = [:]
         for view in FigureView.allCases {

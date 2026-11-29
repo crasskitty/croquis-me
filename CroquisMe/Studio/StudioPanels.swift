@@ -404,13 +404,28 @@ struct ColorPanel: View {
 
 struct LayersPanel: View {
     @ObservedObject var controller: StudioController
-    var hasAIImage: Bool
-    @State private var renaming: LayerInfo?
+    /// Layer whose name is being edited in the row. Nil while the list is only showing names.
+    @State private var renamingID: UUID?
     @State private var newName = ""
+    @FocusState private var nameFieldFocused: Bool
+    @AppStorage("croquis.layersPanelGuideSeen") private var guideSeen = false
+    @State private var showGuide = false
 
     var body: some View {
         NavigationStack {
             List {
+                if showGuide {
+                    Section {
+                        Text("Touch and hold a layer to rename it, delete it, duplicate it, or merge it.")
+                        Text("The three lines on the right are for dragging to change the order. They are not a menu.")
+                        Button("Got it") {
+                            guideSeen = true
+                            showGuide = false
+                        }
+                    } header: {
+                        Text("How layers work")
+                    }
+                }
                 Section {
                     ForEach(controller.stack.layers.reversed()) { layer in
                         row(layer)
@@ -421,18 +436,16 @@ struct LayersPanel: View {
                         let id = Array(controller.stack.layers.reversed())[first].id
                         controller.moveLayer(id, toTopIndex: destination > first ? destination - 1 : destination)
                     }
+                } footer: {
+                    if controller.stack.layers.count == 1 {
+                        Text("The last layer stays.")
+                    }
                 }
                 Section("Croquis (locked reference)") {
                     Toggle("Show croquis", isOn: Binding(get: { controller.stack.showReference }, set: { controller.setReference(show: $0) }))
                     HStack {
                         Text("Opacity").font(.caption)
                         Slider(value: Binding(get: { controller.stack.referenceOpacity }, set: { controller.setReference(opacity: $0) }), in: 0.05...1)
-                    }
-                    if hasAIImage {
-                        Picker("Croquis image", selection: Binding(get: { controller.stack.referenceUsesAI }, set: { controller.setReference(useAI: $0) })) {
-                            Text("Vector figure").tag(false)
-                            Text("AI rendering").tag(true)
-                        }
                     }
                 }
                 if let active = controller.stack.activeLayer {
@@ -449,29 +462,90 @@ struct LayersPanel: View {
                     }
                 }
             }
-            .environment(\.editMode, .constant(.active))
+            // The reorder handle takes the row's touches, so it is hidden while the name field is up.
+            // An alert attached to this list does not present inside the studio popover on iPad.
+            .environment(\.editMode, .constant(renamingID == nil ? .active : .inactive))
             .navigationTitle("Layers · \(controller.view.label)")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
+                ToolbarItem(placement: .topBarLeading) {
+                    Button("Layer tips", systemImage: "questionmark.circle") { showGuide = true }
+                }
                 ToolbarItem(placement: .topBarTrailing) {
                     Button("Add layer", systemImage: "plus") { controller.addLayer() }
                 }
-            }
-            .alert("Rename layer", isPresented: Binding(get: { renaming != nil }, set: { if !$0 { renaming = nil } })) {
-                TextField("Name", text: $newName)
-                Button("Rename") {
-                    if let layer = renaming { controller.updateLayer(layer.id) { $0.name = newName } }
-                    renaming = nil
+                ToolbarItemGroup(placement: .keyboard) {
+                    Spacer()
+                    Button("Done") { commitRename() }
                 }
-                Button("Cancel", role: .cancel) { renaming = nil }
             }
         }
         .frame(minWidth: 360, minHeight: 560)
+        .onAppear { if !guideSeen { showGuide = true } }
+        .onDisappear { commitRename() }
+        .onChange(of: controller.stack.activeLayerID) { _, id in
+            guard let renamingID, renamingID != id else { return }
+            commitRename()
+        }
     }
 
+    private func beginRename(_ layer: LayerInfo) {
+        if renamingID == layer.id {
+            nameFieldFocused = true
+            return
+        }
+        let previousID = renamingID
+        let previousDraft = newName
+        newName = layer.name
+        renamingID = layer.id
+        controller.selectLayer(layer.id)
+        if let previousID {
+            storeName(previousDraft, for: previousID)
+        }
+    }
+
+    private func commitRename() {
+        guard let id = renamingID else { return }
+        let draft = newName
+        renamingID = nil
+        nameFieldFocused = false
+        storeName(draft, for: id)
+    }
+
+    private func delete(_ layer: LayerInfo) {
+        guard controller.stack.layers.count > 1 else { return }
+        if renamingID == layer.id {
+            renamingID = nil
+            nameFieldFocused = false
+        }
+        controller.deleteLayer(layer.id)
+    }
+
+    /// Blank names are left unchanged so a cleared field does not wipe the row.
+    private func storeName(_ draft: String, for id: UUID) {
+        let trimmed = draft.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return }
+        controller.updateLayer(id) { $0.name = trimmed }
+    }
+
+    @ViewBuilder
     private func row(_ layer: LayerInfo) -> some View {
         let isActive = controller.stack.activeLayerID == layer.id
-        return HStack(spacing: 10) {
+        let isRenaming = renamingID == layer.id
+        if isRenaming {
+            rowContents(layer, isActive: isActive, isRenaming: true)
+                .listRowBackground(isActive ? Studio.madder.opacity(0.12) : Color.clear)
+        } else {
+            rowContents(layer, isActive: isActive, isRenaming: false)
+                .contentShape(Rectangle())
+                .onTapGesture { controller.selectLayer(layer.id) }
+                .listRowBackground(isActive ? Studio.madder.opacity(0.12) : Color.clear)
+                .contextMenu { layerMenu(layer) }
+        }
+    }
+
+    private func rowContents(_ layer: LayerInfo, isActive: Bool, isRenaming: Bool) -> some View {
+        HStack(spacing: 10) {
             Button {
                 controller.updateLayer(layer.id) { $0.isVisible.toggle() }
             } label: {
@@ -480,24 +554,82 @@ struct LayersPanel: View {
             .buttonStyle(.borderless)
             .accessibilityLabel(layer.isVisible ? "Hide \(layer.name)" : "Show \(layer.name)")
             VStack(alignment: .leading, spacing: 2) {
-                Text(layer.name).fontWeight(isActive ? .semibold : .regular)
+                if isRenaming {
+                    TextField("Layer name", text: $newName)
+                        .fontWeight(.semibold)
+                        .textFieldStyle(.plain)
+                        .focused($nameFieldFocused)
+                        .submitLabel(.done)
+                        .onSubmit { commitRename() }
+                        .onAppear { DispatchQueue.main.async { nameFieldFocused = true } }
+                        .padding(.horizontal, 6)
+                        .padding(.vertical, 2)
+                        .background(Studio.card, in: RoundedRectangle(cornerRadius: 6))
+                        .accessibilityLabel("Layer name")
+                } else {
+                    Text(layer.name)
+                        .fontWeight(isActive ? .semibold : .regular)
+                        .onTapGesture {
+                            if isActive { beginRename(layer) } else { controller.selectLayer(layer.id) }
+                        }
+                        .accessibilityAddTraits(.isButton)
+                        .accessibilityHint(isActive ? "Renames this layer" : "Selects this layer")
+                }
                 Text("\(layer.blendMode.label) · \(Int(layer.opacity * 100))%").font(.caption).foregroundStyle(Studio.inkSecondary)
             }
             Spacer()
             if layer.alphaLocked { Image(systemName: "checkerboard.rectangle").foregroundStyle(Studio.inkSecondary) }
             if layer.isLocked { Image(systemName: "lock.fill").foregroundStyle(Studio.inkSecondary) }
+            if isRenaming {
+                Button { commitRename() } label: {
+                    Image(systemName: "checkmark")
+                        .foregroundStyle(Studio.madder)
+                        .frame(width: 32, height: 28)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.borderless)
+                .accessibilityLabel("Save layer name")
+            } else if isActive {
+                Button { beginRename(layer) } label: {
+                    Image(systemName: "pencil")
+                        .foregroundStyle(Studio.inkSecondary)
+                        .frame(width: 32, height: 28)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.borderless)
+                .accessibilityLabel("Rename \(layer.name)")
+                deleteButton(layer)
+            }
         }
-        .contentShape(Rectangle())
-        .onTapGesture { controller.selectLayer(layer.id) }
-        .listRowBackground(isActive ? Studio.madder.opacity(0.12) : Color.clear)
-        .contextMenu {
-            Button("Rename", systemImage: "pencil") { newName = layer.name; renaming = layer }
-            Button("Duplicate", systemImage: "plus.square.on.square") { controller.duplicateLayer(layer.id) }
-            Button("Merge down", systemImage: "square.3.layers.3d.down.right") { controller.mergeDown(layer.id) }
-            Button("Clear", systemImage: "eraser") { controller.clearLayer(layer.id) }
-            Button("Move up", systemImage: "arrow.up") { controller.moveLayer(layer.id, by: 1) }
-            Button("Move down", systemImage: "arrow.down") { controller.moveLayer(layer.id, by: -1) }
-            Button("Delete", systemImage: "trash", role: .destructive) { controller.deleteLayer(layer.id) }
+    }
+
+    private var canDeleteLayer: Bool { controller.stack.layers.count > 1 }
+
+    private func deleteButton(_ layer: LayerInfo) -> some View {
+        Button { delete(layer) } label: {
+            Image(systemName: "trash")
+                .foregroundStyle(canDeleteLayer ? Studio.inkSecondary : Studio.inkSecondary.opacity(0.35))
+                .frame(width: 32, height: 28)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.borderless)
+        .disabled(!canDeleteLayer)
+        .accessibilityLabel(canDeleteLayer ? "Delete \(layer.name)" : "The last layer stays")
+    }
+
+    @ViewBuilder
+    private func layerMenu(_ layer: LayerInfo) -> some View {
+        Button("Rename", systemImage: "pencil") { beginRename(layer) }
+        Button("Duplicate", systemImage: "plus.square.on.square") { controller.duplicateLayer(layer.id) }
+        Button("Merge down", systemImage: "square.3.layers.3d.down.right") { controller.mergeDown(layer.id) }
+        Button("Clear", systemImage: "eraser") { controller.clearLayer(layer.id) }
+        Button("Move up", systemImage: "arrow.up") { controller.moveLayer(layer.id, by: 1) }
+        Button("Move down", systemImage: "arrow.down") { controller.moveLayer(layer.id, by: -1) }
+        if canDeleteLayer {
+            Button("Delete", systemImage: "trash", role: .destructive) { delete(layer) }
+        } else {
+            Button("The last layer stays", systemImage: "trash") {}
+                .disabled(true)
         }
     }
 }

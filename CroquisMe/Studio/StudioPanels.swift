@@ -404,7 +404,6 @@ struct ColorPanel: View {
 
 struct LayersPanel: View {
     @ObservedObject var controller: StudioController
-    var hasAIImage: Bool
     @State private var renaming: LayerInfo?
     @State private var newName = ""
 
@@ -427,12 +426,6 @@ struct LayersPanel: View {
                     HStack {
                         Text("Opacity").font(.caption)
                         Slider(value: Binding(get: { controller.stack.referenceOpacity }, set: { controller.setReference(opacity: $0) }), in: 0.05...1)
-                    }
-                    if hasAIImage {
-                        Picker("Croquis image", selection: Binding(get: { controller.stack.referenceUsesAI }, set: { controller.setReference(useAI: $0) })) {
-                            Text("Vector figure").tag(false)
-                            Text("AI rendering").tag(true)
-                        }
                     }
                 }
                 if let active = controller.stack.activeLayer {

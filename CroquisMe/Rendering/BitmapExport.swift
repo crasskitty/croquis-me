@@ -30,12 +30,4 @@ enum BitmapExport {
         guard CGImageDestinationFinalize(destination) else { return nil }
         return data as Data
     }
-
-    static func poseMapPNG(_ figure: CroquisFigure, size: CGSize) -> Data? {
-        png(size: size) { context, rect in PoseMapRenderer.draw(figure, in: context, rect: rect) }
-    }
-
-    static func silhouettePNG(_ figure: CroquisFigure, size: CGSize) -> Data? {
-        png(size: size) { context, rect in CroquisRenderer.drawSilhouette(figure, in: context, rect: rect) }
-    }
 }

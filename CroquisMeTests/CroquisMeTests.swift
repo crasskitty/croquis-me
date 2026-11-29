@@ -88,27 +88,6 @@ final class CroquisLogicTests: XCTestCase {
         XCTAssertEqual(decoded.layerPNGs.count, 1)
     }
 
-    func testPromptAlwaysSaysAdult() {
-        let r = ProportionResolver.resolve(measurements: sampleMeasurements, photo: nil)
-        let prompt = PromptBuilder.positive(view: .back, pose: .walking, mode: .fashion, proportions: r.proportions,
-                                            style: .cleanLineArt, coverage: .bodysuit, subject: "woman", extra: "")
-        XCTAssertTrue(prompt.contains("adult woman"))
-    }
-
-    func testAIRenderingIsOffByDefault() {
-        XCTAssertFalse(GeneratorSettings().enabled)
-    }
-
-    func testBundledWorkflowFills() throws {
-        let url = try XCTUnwrap(Bundle(for: CroquisLogicTests.self).url(forResource: "comfyui_croquis_workflow_api", withExtension: "json")
-            ?? Bundle.main.url(forResource: "comfyui_croquis_workflow_api", withExtension: "json"))
-        let filled = try ComfyUIGenerator.fill(template: try Data(contentsOf: url), values: [
-            "SEED": 1, "WIDTH": 832, "HEIGHT": 1216, "STEPS": 30, "CFG": 6.5, "POSITIVE": "p", "NEGATIVE": "n", "POSE_IMAGE": "x.png"
-        ])
-        let latent = (filled["7"] as? [String: Any])?["inputs"] as? [String: Any]
-        XCTAssertEqual(latent?["width"] as? Int, 832)
-    }
-
     func testMetalStrokeAndUndo() throws {
         guard let device = MTLCreateSystemDefaultDevice() else { throw XCTSkip("No Metal device") }
         let canvas = try XCTUnwrap(MetalCanvas(width: 512, height: 512, drawablePixelFormat: .bgra8Unorm, device: device))

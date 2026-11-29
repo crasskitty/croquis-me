@@ -50,10 +50,6 @@ let walk = CroquisGeometry.make(proportions: r.proportions, mode: .fashion, pose
 if let ankle = walk.keypoints[.rightAnkle], let neck = walk.keypoints[.neck] {
     check(abs(ankle.x - neck.x) < 15, "walking: weight ankle under the neck")
 }
-let posePNG = BitmapExport.poseMapPNG(walk, size: CGSize(width: 832, height: 1216))
-check((posePNG?.count ?? 0) > 1000, "pose map PNG")
-let silhouette = BitmapExport.silhouettePNG(walk, size: CGSize(width: 416, height: 608))
-check((silhouette?.count ?? 0) > 500, "silhouette PNG")
 let styled = BitmapExport.png(size: CGSize(width: 384, height: 512)) { ctx, rect in
     CroquisRenderer.draw(walk, style: CroquisStyle(), in: ctx, rect: rect)
 }
@@ -69,7 +65,6 @@ if let dir = ProcessInfo.processInfo.environment["CROQUIS_PREVIEW_DIR"] {
             try? data?.write(to: URL(fileURLWithPath: "\(dir)/figure-\(view.rawValue)-\(pose.rawValue).png"))
         }
     }
-    try? posePNG?.write(to: URL(fileURLWithPath: "\(dir)/posemap-walking.png"))
 }
 
 // Photo estimate from synthetic landmarks
@@ -183,22 +178,8 @@ if let encoded = try? doc.encoded(), let decoded = try? StudioDocument.decode(en
     check(decoded.manifest.front.layers.count == 3 && decoded.layerPNGs.count == 1, "document round trip")
 } else { check(false, "document encode/decode") }
 
-// ComfyUI placeholder fill
-let template = Data(#"{"8":{"inputs":{"seed":"{{SEED}}","text":"a {{POSITIVE}} b"}}}"#.utf8)
-if let filled = try? ComfyUIGenerator.fill(template: template, values: ["SEED": 7, "POSITIVE": "croquis"]),
-   let inputs = (filled["8"] as? [String: Any])?["inputs"] as? [String: Any] {
-    check(inputs["seed"] as? Int == 7 && inputs["text"] as? String == "a croquis b", "ComfyUI fill")
-} else { check(false, "ComfyUI fill") }
-let bundled = URL(fileURLWithPath: CommandLine.arguments.count > 1 ? CommandLine.arguments[1] : "CroquisMe/Resources/comfyui_croquis_workflow_api.json")
-if let data = try? Data(contentsOf: bundled), let filled = try? ComfyUIGenerator.fill(template: data, values: ["SEED": 1, "WIDTH": 832, "HEIGHT": 1216, "STEPS": 30, "CFG": 6.5, "POSITIVE": "p", "NEGATIVE": "n", "POSE_IMAGE": "x.png"]) {
-    let latent = (filled["7"] as? [String: Any])?["inputs"] as? [String: Any]
-    check(latent?["width"] as? Int == 832, "bundled workflow fills numbers")
-}
-check(GeneratorSettings.isLocalHost("http://192.168.1.20:8188") && !GeneratorSettings.isLocalHost("https://example.com"), "local host detection")
-check(PromptBuilder.positive(view: .back, pose: .walking, mode: .fashion, proportions: r.proportions, style: .cleanLineArt, coverage: .bodysuit, subject: "woman", extra: "").contains("adult woman"), "prompt says adult")
-
 // GPU: compile the shaders from source and draw a stroke.
-let shaderPath = CommandLine.arguments.count > 2 ? CommandLine.arguments[2] : "CroquisMe/Engine/Shaders.metal"
+let shaderPath = CommandLine.arguments.count > 1 ? CommandLine.arguments[1] : "CroquisMe/Engine/Shaders.metal"
 if let device = MTLCreateSystemDefaultDevice(), let source = try? String(contentsOfFile: shaderPath, encoding: .utf8) {
     do {
         let library = try device.makeLibrary(source: source, options: nil)

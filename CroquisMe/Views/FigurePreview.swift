@@ -24,11 +24,7 @@ struct FrontBackPreview: View {
         HStack(spacing: 8) {
             ForEach(FigureView.allCases) { view in
                 VStack(spacing: 4) {
-                    if croquis.aiImage(view) != nil, let data = croquis.aiImage(view), let image = UIImage(data: data) {
-                        Image(uiImage: image).resizable().scaledToFit()
-                    } else {
-                        FigurePreview(figure: croquis.figure(view), style: style)
-                    }
+                    FigurePreview(figure: croquis.figure(view), style: style)
                     Text(view.label).font(.caption).foregroundStyle(Studio.inkSecondary)
                 }
             }

@@ -9,8 +9,38 @@ struct CroquisDetailView: View {
     @State private var showGenerate = false
     @State private var openDesign: Design?
     @State private var share: ShareFiles?
+    @FocusState private var nameFocused: Bool
 
     private var unit: LengthUnit { LengthUnit(rawValue: unitRaw) ?? .inches }
+
+    private var missingHeightNote: String {
+        let phrase = LengthUnit.heightNote(inches: ProportionResolver.assumedHeightInches)
+        return "No height yet, so sizes assume \(phrase). Add your height for true proportions."
+    }
+
+    /// A labeled bordered field, so the croquis name does not read as a heading.
+    private var nameField: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Text("Name")
+                .font(.caption.weight(.semibold))
+                .foregroundStyle(Studio.inkSecondary)
+            TextField("Croquis name", text: $croquis.name)
+                .textFieldStyle(.roundedBorder)
+                .font(.body)
+                .textInputAutocapitalization(.words)
+                .focused($nameFocused)
+                .onSubmit(normalizeName)
+                .onChange(of: nameFocused) { _, focused in
+                    if !focused { normalizeName() }
+                }
+        }
+        .accessibilityElement(children: .contain)
+    }
+
+    private func normalizeName() {
+        let trimmed = croquis.name.trimmingCharacters(in: .whitespacesAndNewlines)
+        croquis.name = trimmed.isEmpty ? "My croquis" : trimmed
+    }
 
     var body: some View {
         ScrollView {
@@ -20,10 +50,10 @@ struct CroquisDetailView: View {
                         .frame(height: 420)
                         .studioCard()
                     VStack(alignment: .leading, spacing: 14) {
-                        TextField("Name", text: $croquis.name).font(Studio.serif(.title2))
+                        nameField
                         Text(croquis.inputSummary).foregroundStyle(Studio.inkSecondary)
                         if croquis.resolved.heightWasAssumed {
-                            Label("No height yet, so sizes assume 65 in (165 cm). Add your height for true proportions.", systemImage: "info.circle")
+                            Label(missingHeightNote, systemImage: "info.circle")
                                 .font(.caption).foregroundStyle(Studio.inkSecondary)
                         }
                         Button("Photo and measurements", systemImage: "ruler") { showInputs = true }

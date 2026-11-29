@@ -70,7 +70,11 @@ enum ExportService {
         let m = croquis.measurements
         var parts = ["\(croquis.name) · \(view.label) · \(croquis.mode.label) · \(croquis.pose.label)"]
         let fields: [BodyMeasurements.Field] = [.height, .bust, .waist, .fullHip]
-        let values = fields.compactMap { field in m[field].map { "\(field.label) \(unit.format(inches: $0))" } }
+        let values = fields.compactMap { field -> String? in
+            guard let inches = m[field] else { return nil }
+            let rendered = field == .height ? unit.formatHeight(inches: inches) : unit.format(inches: inches)
+            return "\(field.label) \(rendered)"
+        }
         if !values.isEmpty { parts.append(values.joined(separator: ", ")) }
         parts.append("Made with \(AppIdentity.displayName)")
         return parts.joined(separator: "   ·   ")

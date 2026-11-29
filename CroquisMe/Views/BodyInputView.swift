@@ -15,18 +15,27 @@ struct BodyInputView: View {
 
     private var unit: LengthUnit { LengthUnit(rawValue: unitRaw) ?? .inches }
 
+    /// Side by side only when the form keeps about 380pt beside the 320pt preview, so labels stay on one line.
+    private let sideBySideMinWidth: CGFloat = 700
+    private let previewColumnWidth: CGFloat = 320
+
     var body: some View {
         NavigationStack {
-            HStack(alignment: .top, spacing: 0) {
-                Form {
-                    photoSection
-                    measurementSection
-                    sourcesSection
+            GeometryReader { geo in
+                Group {
+                    if geo.size.width >= sideBySideMinWidth {
+                        HStack(alignment: .top, spacing: 0) {
+                            measurementForm
+                            figurePreview.frame(width: previewColumnWidth)
+                        }
+                    } else {
+                        VStack(spacing: 0) {
+                            figurePreview.frame(height: 220)
+                            measurementForm
+                        }
+                    }
                 }
-                FrontBackPreview(croquis: croquis)
-                    .padding()
-                    .frame(width: 320)
-                    .background(Studio.linen)
+                .frame(width: geo.size.width, height: geo.size.height, alignment: .top)
             }
             .navigationTitle("Photo and measurements")
             .navigationBarTitleDisplayMode(.inline)
@@ -74,12 +83,15 @@ struct BodyInputView: View {
                     }
                 }
             }
+            // A Form row activates every button in it. Borderless keeps Choose photo and Take photo separate.
             HStack {
                 PhotosPicker(selection: $photoItem, matching: .images) {
                     Label("Choose photo", systemImage: "photo.on.rectangle")
                 }
+                .buttonStyle(.borderless)
                 if UIImagePickerController.isSourceTypeAvailable(.camera) {
                     Button("Take photo", systemImage: "camera") { showCamera = true }
+                        .buttonStyle(.borderless)
                 }
                 if detecting { ProgressView().padding(.leading) }
             }
@@ -110,6 +122,22 @@ struct BodyInputView: View {
         }
     }
 
+    private var measurementForm: some View {
+        Form {
+            photoSection
+            measurementSection
+            sourcesSection
+        }
+    }
+
+    private var figurePreview: some View {
+        FrontBackPreview(croquis: croquis)
+            .padding(.horizontal)
+            .padding(.vertical, 8)
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .background(Studio.linen)
+    }
+
     // MARK: Measurements
 
     private var measurementSection: some View {
@@ -131,20 +159,46 @@ struct BodyInputView: View {
 
     private func fieldRow(_ field: BodyMeasurements.Field) -> some View {
         let estimate = photoEstimate(for: field)
+        let heightInFeet = field == .height && unit == .inches
         return VStack(alignment: .leading, spacing: 2) {
-            HStack {
+            HStack(alignment: .firstTextBaseline, spacing: 8) {
                 Text(field.label)
-                Spacer()
-                TextField(estimate.map { unit.format(inches: $0) } ?? unit.shortLabel, text: binding(for: field))
-                    .keyboardType(.decimalPad)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.85)
+                    .layoutPriority(1)
+                Spacer(minLength: 12)
+                TextField(placeholder(for: field, estimate: estimate), text: binding(for: field))
+                    .keyboardType(heightInFeet ? .default : .decimalPad)
+                    .textInputAutocapitalization(.never)
+                    .autocorrectionDisabled()
                     .multilineTextAlignment(.trailing)
-                    .frame(width: 140)
+                    .frame(minWidth: 72, maxWidth: heightInFeet ? 180 : 140)
                     .onSubmit { commit(field) }
-                Text(unit.shortLabel).foregroundStyle(Studio.inkSecondary).frame(width: 26, alignment: .leading)
+                if !heightInFeet {
+                    Text(unit.shortLabel)
+                        .foregroundStyle(Studio.inkSecondary)
+                        .lineLimit(1)
+                        .frame(width: 28, alignment: .leading)
+                }
             }
-            Text(field.help).font(.caption2).foregroundStyle(Studio.inkSecondary)
+            Text(helpText(field)).font(.caption2).foregroundStyle(Studio.inkSecondary)
             if let warning = warning(for: field) { Text(warning).font(.caption2).foregroundStyle(Studio.madder) }
         }
+    }
+
+    /// The unit is the suffix, so an empty field is blank and an estimate is the number only.
+    /// Height in inches already includes its unit (`5 ft 7 in`), and has no suffix.
+    private func placeholder(for field: BodyMeasurements.Field, estimate: Double?) -> String {
+        guard let estimate else { return "" }
+        if field == .height, unit == .inches { return LengthUnit.feetAndInches(fromInches: estimate) }
+        return unit.number(fromInches: estimate)
+    }
+
+    private func helpText(_ field: BodyMeasurements.Field) -> String {
+        if field == .height, unit == .inches {
+            return "\(field.help) Feet and inches, such as 5 ft 7 in or 5'7\"."
+        }
+        return field.help
     }
 
     private func binding(for field: BodyMeasurements.Field) -> Binding<String> {
@@ -156,9 +210,13 @@ struct BodyInputView: View {
         return estimate.estimatedMeasurements(heightInches: croquis.measurements.height ?? ProportionResolver.assumedHeightInches)[field]
     }
 
+    private func parsedInches(_ field: BodyMeasurements.Field, _ text: String) -> Double? {
+        field == .height ? unit.parseHeight(text) : unit.parse(text)
+    }
+
     private func warning(for field: BodyMeasurements.Field) -> String? {
         guard let text = texts[field], !text.isEmpty else { return nil }
-        guard let inches = unit.parse(text) else { return "Not a number" }
+        guard let inches = parsedInches(field, text) else { return "Not a number" }
         return field.plausibleInches.contains(inches) ? nil : "That looks unusual; check the unit."
     }
 
@@ -167,7 +225,7 @@ struct BodyInputView: View {
         var m = croquis.measurements
         if text.trimmingCharacters(in: .whitespaces).isEmpty {
             m[field] = nil
-        } else if let inches = unit.parse(text), field.plausibleInches.contains(inches) {
+        } else if let inches = parsedInches(field, text), field.plausibleInches.contains(inches) {
             m[field] = inches
         } else {
             return
@@ -181,7 +239,11 @@ struct BodyInputView: View {
         var result: [BodyMeasurements.Field: String] = [:]
         for field in BodyMeasurements.Field.allCases {
             if let inches = croquis.measurements[field] {
-                result[field] = unit.format(inches: inches).replacingOccurrences(of: " \(unit.shortLabel)", with: "")
+                if field == .height, unit == .inches {
+                    result[field] = LengthUnit.feetAndInches(fromInches: inches)
+                } else {
+                    result[field] = unit.number(fromInches: inches)
+                }
             }
         }
         texts = result

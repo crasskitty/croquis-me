@@ -1,6 +1,6 @@
 import Foundation
 
-/// Body measurements in inches. Every field is optional: the photo or the average figure fills gaps.
+/// Body measurements in inches. Every field is optional. An empty field keeps the average figure.
 struct BodyMeasurements: Codable, Equatable {
     var height: Double?
     var bust: Double?

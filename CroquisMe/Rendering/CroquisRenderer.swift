@@ -21,30 +21,57 @@ enum CroquisRenderer {
         let scale = transform.a
         context.saveGState()
         context.concatenate(transform)
-        let lineColor = (RGBA(hex: style.lineHex) ?? RGBA(r: 0.17, g: 0.15, b: 0.13)).cgColor
-        let fill = style.outlineOnly ? nil : RGBA(hex: style.skinHex)?.cgColor
+        let ink = RGBA(hex: style.lineHex) ?? RGBA(r: 0.17, g: 0.15, b: 0.13)
+        let lineColor = ink.cgColor
+        let skin = style.outlineOnly ? nil : RGBA(hex: style.skinHex)
+        let fill = skin?.cgColor
         let lineWidth = CGFloat(style.lineWeight) / max(scale, 0.0001)
         context.setLineJoin(.round)
         context.setLineCap(.round)
 
-        func paint(_ path: CGPath) {
+        func fillPath(_ path: CGPath) {
+            context.addPath(path)
             if let fill {
-                context.addPath(path)
                 context.setFillColor(fill)
-                context.fillPath()
             } else {
                 // Outline only: a white fill so arms cover the body lines behind them.
-                context.addPath(path)
                 context.setFillColor(CGColor(srgbRed: 1, green: 1, blue: 1, alpha: 1))
-                context.fillPath()
             }
+            context.fillPath()
+        }
+
+        func strokeContour(_ path: CGPath) {
             context.addPath(path)
             context.setStrokeColor(lineColor)
             context.setLineWidth(lineWidth)
             context.strokePath()
         }
 
-        paint(figure.body)
+        // Fill the body and the arms, then stroke their union. A separate arm
+        // stroke would leave a seam where the shoulder overlaps the torso.
+        fillPath(figure.body)
+        if let skin, !style.outlineOnly {
+            context.saveGState()
+            context.addPath(figure.body)
+            context.clip()
+            for shade in figure.shades {
+                drawShade(shade, skin: skin, in: context)
+            }
+            context.restoreGState()
+        }
+        var silhouette = figure.body
+        for arm in figure.arms {
+            fillPath(arm)
+            silhouette = silhouette.union(arm)
+        }
+        strokeContour(silhouette)
+
+        for line in figure.formLines {
+            context.addPath(line.path)
+            context.setStrokeColor(lineColor)
+            context.setLineWidth(max(lineWidth * line.weight, 0.35 / scale))
+            context.strokePath()
+        }
 
         if style.showGuides {
             context.saveGState()
@@ -77,7 +104,40 @@ enum CroquisRenderer {
             context.restoreGState()
         }
 
-        for arm in figure.arms { paint(arm) }
+        context.restoreGState()
+    }
+
+    /// A soft pool of a deeper version of the skin tone. Scaled so the falloff follows the ellipse.
+    private static func drawShade(_ shade: FormShade, skin: RGBA, in context: CGContext) {
+        let rx = max(shade.rx, 1)
+        let ry = max(shade.ry, 1)
+        let shadow = skin.darkened(by: 0.42 * shade.strength)
+        context.saveGState()
+        context.translateBy(x: shade.focus.x, y: shade.focus.y)
+        context.rotate(by: shade.angle)
+        context.scaleBy(x: rx, y: ry)
+        context.addEllipse(in: CGRect(x: -1, y: -1, width: 2, height: 2))
+        context.clip()
+        let space = CGColorSpace(name: CGColorSpace.sRGB) ?? CGColorSpaceCreateDeviceRGB()
+        let clear = shadow.withAlpha(0).cgColor
+        let soft = shadow.withAlpha(min(0.34 * shade.strength, 0.5)).cgColor
+        let deep = shadow.withAlpha(min(0.7 * shade.strength, 0.78)).cgColor
+        guard let gradient = CGGradient(
+            colorsSpace: space,
+            colors: [deep, soft, clear] as CFArray,
+            locations: [0, 0.4, 1]
+        ) else {
+            context.restoreGState()
+            return
+        }
+        context.drawRadialGradient(
+            gradient,
+            startCenter: .zero,
+            startRadius: 0,
+            endCenter: .zero,
+            endRadius: 1,
+            options: [.drawsBeforeStartLocation, .drawsAfterEndLocation]
+        )
         context.restoreGState()
     }
 

@@ -68,6 +68,10 @@ struct CroquisDetailView: View {
 
     private var figureControls: some View {
         VStack(alignment: .leading, spacing: 10) {
+            Picker("Sex", selection: Binding(get: { croquis.sex }, set: { croquis.sex = $0 })) {
+                ForEach(FigureSex.allCases) { Text($0.label).tag($0) }
+            }
+            .pickerStyle(.segmented)
             Picker("Proportions", selection: Binding(get: { croquis.mode }, set: { croquis.mode = $0 })) {
                 ForEach(FigureMode.allCases) { Text($0.label).tag($0) }
             }

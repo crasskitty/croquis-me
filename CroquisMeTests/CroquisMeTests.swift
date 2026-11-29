@@ -21,9 +21,61 @@ final class CroquisLogicTests: XCTestCase {
         let photo = PhotoEstimate(values: [.waistWidth: 0.5, .shoulderWidth: 0.25], notes: [])
         let r = ProportionResolver.resolve(measurements: sampleMeasurements, photo: photo)
         XCTAssertEqual(r.sources[.waistWidth], .measurement)
-        XCTAssertEqual(r.sources[.shoulderWidth], .photo)
+        XCTAssertEqual(r.sources[.shoulderWidth], .average)
+        XCTAssertEqual(r.proportions[.shoulderWidth], BodyProportions.average[.shoulderWidth], accuracy: 1e-9)
         XCTAssertEqual(r.sources[.calfWidth], .average)
         XCTAssertEqual(r.proportions[.crotch], 36.0 / 66.0, accuracy: 1e-9)
+        XCTAssertNotEqual(r.proportions[.waistWidth], 0.5, accuracy: 0.05)
+    }
+
+    func testBustAndHipFollowCircumference() {
+        func body(bust: Double, hip: Double) -> BodyMeasurements {
+            var measurements = BodyMeasurements()
+            measurements.height = 66
+            measurements.bust = bust
+            measurements.fullHip = hip
+            return measurements
+        }
+        let narrow = ProportionResolver.resolve(measurements: body(bust: 34, hip: 36), photo: nil)
+        let full = ProportionResolver.resolve(measurements: body(bust: 44, hip: 48), photo: nil)
+        XCTAssertEqual(full.proportions[.bustWidth] / narrow.proportions[.bustWidth], 44.0 / 34.0, accuracy: 0.02)
+        XCTAssertEqual(full.proportions[.hipWidth] / narrow.proportions[.hipWidth], 48.0 / 36.0, accuracy: 0.02)
+        func drawn(_ proportions: BodyProportions, _ key: ProportionKey) -> CGFloat {
+            let figure = CroquisGeometry.make(proportions: proportions, mode: .trueToBody, pose: .standing, view: .front)
+            return CroquisGeometry.width(of: figure.body, atY: figure.levels[key] ?? 0)
+        }
+        XCTAssertEqual(
+            drawn(full.proportions, .bustLine) / drawn(narrow.proportions, .bustLine),
+            44.0 / 34.0,
+            accuracy: 0.04
+        )
+        XCTAssertEqual(
+            drawn(full.proportions, .hipLine) / drawn(narrow.proportions, .hipLine),
+            48.0 / 36.0,
+            accuracy: 0.04
+        )
+    }
+
+    func testFemaleAndMaleCurves() {
+        var measurements = BodyMeasurements()
+        measurements.height = 66
+        measurements.bust = 38
+        measurements.fullHip = 42
+        let proportions = ProportionResolver.resolve(measurements: measurements, photo: nil).proportions
+        let female = CroquisGeometry.make(proportions: proportions, mode: .trueToBody, pose: .standing, view: .front, sex: .female)
+        let male = CroquisGeometry.make(proportions: proportions, mode: .trueToBody, pose: .standing, view: .front, sex: .male)
+        let femaleBack = CroquisGeometry.make(proportions: proportions, mode: .trueToBody, pose: .standing, view: .back, sex: .female)
+        let maleBack = CroquisGeometry.make(proportions: proportions, mode: .trueToBody, pose: .standing, view: .back, sex: .male)
+        XCTAssertEqual(female.formLines.filter { $0.role == "underbust" }.count, 2)
+        XCTAssertEqual(male.formLines.filter { $0.role == "underbust" }.count, 0)
+        XCTAssertEqual(female.formLines.filter { $0.role == "crotch" }.count, 1)
+        XCTAssertEqual(male.formLines.filter { $0.role == "crotch" }.count, 1)
+        XCTAssertEqual(femaleBack.formLines.filter { $0.role == "glute" }.count, 2)
+        XCTAssertEqual(maleBack.formLines.filter { $0.role == "glute" }.count, 2)
+        XCTAssertEqual(femaleBack.formLines.filter { $0.role == "crotch" }.count, 1)
+        let femaleBust = CroquisGeometry.width(of: female.body, atY: female.levels[.bustLine] ?? 0)
+        let maleBust = CroquisGeometry.width(of: male.body, atY: male.levels[.bustLine] ?? 0)
+        XCTAssertEqual(femaleBust, maleBust, accuracy: 0.5)
     }
 
     func testFrontAndBackStayInSync() {

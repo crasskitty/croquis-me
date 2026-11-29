@@ -9,13 +9,12 @@ struct SettingsView: View {
             Form {
                 Section("Units") {
                     Picker("Measurements", selection: $unitRaw) {
-                        ForEach(LengthUnit.allCases) { Text($0.displayName).tag($0.rawValue) }
+                        ForEach(LengthUnit.allCases) { Text($0.displayName).studioFullText(alignment: .center).tag($0.rawValue) }
                     }
                     .pickerStyle(.segmented)
                 }
             }
-            .navigationTitle("Settings")
-            .navigationBarTitleDisplayMode(.inline)
+            .studioReadableTitle("Settings")
             .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } } }
         }
     }

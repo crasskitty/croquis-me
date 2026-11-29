@@ -12,7 +12,7 @@ struct BodyInputView: View {
 
     private var unit: LengthUnit { LengthUnit(rawValue: unitRaw) ?? .inches }
 
-    /// Side by side only when the form keeps about 380pt beside the 320pt preview, so labels stay on one line.
+    /// Side by side only when the form keeps about 380pt beside the 320pt preview. Labels wrap instead of truncating.
     private let sideBySideMinWidth: CGFloat = 700
     private let previewColumnWidth: CGFloat = 320
 
@@ -34,8 +34,7 @@ struct BodyInputView: View {
                 }
                 .frame(width: geo.size.width, height: geo.size.height, alignment: .top)
             }
-            .navigationTitle("Measurements")
-            .navigationBarTitleDisplayMode(.inline)
+            .studioReadableTitle("Measurements")
             .toolbar {
                 ToolbarItem(placement: .confirmationAction) { Button("Done") { commitAll(); dismiss() } }
             }
@@ -58,6 +57,7 @@ struct BodyInputView: View {
                 .font(.caption.weight(.semibold))
                 .monospacedDigit()
                 .foregroundStyle(Studio.ink)
+                .studioFullText(alignment: .center)
                 .accessibilityIdentifier("height-figure-caption")
         }
         .padding(.horizontal)
@@ -78,7 +78,7 @@ struct BodyInputView: View {
     private var measurementSection: some View {
         Section {
             Picker("Units", selection: $unitRaw) {
-                ForEach(LengthUnit.allCases) { Text($0.displayName).tag($0.rawValue) }
+                ForEach(LengthUnit.allCases) { Text($0.displayName).studioFullText(alignment: .center).tag($0.rawValue) }
             }
             .pickerStyle(.segmented)
             if unit == .inches {
@@ -87,13 +87,15 @@ struct BodyInputView: View {
             ForEach(BodyMeasurements.Field.allCases.filter { field in
                 field.isCore && (field != .height || unit != .inches)
             }) { field in fieldRow(field) }
-            DisclosureGroup("More measurements (optional)", isExpanded: $showExtras) {
+            DisclosureGroup(isExpanded: $showExtras) {
                 ForEach(BodyMeasurements.Field.allCases.filter { !$0.isCore }) { field in fieldRow(field) }
+            } label: {
+                Text("More measurements (optional)").studioFullText()
             }
         } header: {
-            Text("Measurements")
+            Text("Measurements").studioFullText()
         } footer: {
-            Text("Leave a field empty to use the average figure for that proportion.")
+            Text("Leave a field empty to use the average figure for that proportion.").studioFullText()
         }
     }
 
@@ -103,10 +105,9 @@ struct BodyInputView: View {
         VStack(alignment: .leading, spacing: 2) {
             HStack(alignment: .firstTextBaseline, spacing: 6) {
                 Text("Height")
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.85)
-                    .layoutPriority(1)
-                Spacer(minLength: 12)
+                    .foregroundStyle(Studio.ink)
+                    .studioFullText()
+                    .frame(maxWidth: .infinity, alignment: .leading)
                 TextField("", text: feetDraftBinding)
                     .keyboardType(.numberPad)
                     .textInputAutocapitalization(.never)
@@ -118,7 +119,7 @@ struct BodyInputView: View {
                     .accessibilityLabel("Feet")
                 Text("ft")
                     .foregroundStyle(Studio.inkSecondary)
-                    .lineLimit(1)
+                    .fixedSize()
                     .accessibilityIdentifier("height-feet-label")
                 TextField("", text: inchesDraftBinding)
                     .keyboardType(.decimalPad)
@@ -131,15 +132,15 @@ struct BodyInputView: View {
                     .accessibilityLabel("Inches")
                 Text("in")
                     .foregroundStyle(Studio.inkSecondary)
-                    .lineLimit(1)
-                    .frame(width: 28, alignment: .leading)
+                    .fixedSize()
                     .accessibilityIdentifier("height-inches-label")
             }
             Text(helpText(.height))
                 .font(.caption2)
                 .foregroundStyle(Studio.inkSecondary)
+                .studioFullText()
             if let warning = heightWarning {
-                Text(warning).font(.caption2).foregroundStyle(Studio.madder)
+                Text(warning).font(.caption2).foregroundStyle(Studio.madder).studioFullText()
             }
         }
     }
@@ -200,10 +201,9 @@ struct BodyInputView: View {
         return VStack(alignment: .leading, spacing: 2) {
             HStack(alignment: .firstTextBaseline, spacing: 8) {
                 Text(field.label)
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.85)
-                    .layoutPriority(1)
-                Spacer(minLength: 12)
+                    .foregroundStyle(Studio.ink)
+                    .studioFullText()
+                    .frame(maxWidth: .infinity, alignment: .leading)
                 TextField("", text: binding(for: field))
                     .keyboardType(heightInFeet ? .default : .decimalPad)
                     .textInputAutocapitalization(.never)
@@ -214,12 +214,11 @@ struct BodyInputView: View {
                 if !heightInFeet {
                     Text(unit.shortLabel)
                         .foregroundStyle(Studio.inkSecondary)
-                        .lineLimit(1)
-                        .frame(width: 28, alignment: .leading)
+                        .fixedSize()
                 }
             }
-            Text(helpText(field)).font(.caption2).foregroundStyle(Studio.inkSecondary)
-            if let warning = warning(for: field) { Text(warning).font(.caption2).foregroundStyle(Studio.madder) }
+            Text(helpText(field)).font(.caption2).foregroundStyle(Studio.inkSecondary).studioFullText()
+            if let warning = warning(for: field) { Text(warning).font(.caption2).foregroundStyle(Studio.madder).studioFullText() }
         }
     }
 
@@ -288,19 +287,29 @@ struct BodyInputView: View {
     // MARK: Sources
 
     private var sourcesSection: some View {
-        Section("Where each proportion comes from") {
+        Section {
             let resolved = croquis.resolved
-            DisclosureGroup("Show details") {
+            DisclosureGroup {
                 ForEach(ProportionKey.allCases) { key in
-                    HStack {
+                    HStack(alignment: .firstTextBaseline, spacing: 8) {
                         Text(key.label)
-                        Spacer()
-                        Text(resolved.sources[key]?.label ?? "").foregroundStyle(Studio.inkSecondary).font(.caption)
+                            .foregroundStyle(Studio.ink)
+                            .studioFullText()
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                        Text(resolved.sources[key]?.label ?? "")
+                            .foregroundStyle(Studio.inkSecondary)
+                            .font(.caption)
+                            .multilineTextAlignment(.trailing)
+                            .fixedSize(horizontal: true, vertical: true)
                     }
                 }
+            } label: {
+                Text("Show details").studioFullText()
             }
             Text("Figure is \(String(format: "%.1f", resolved.proportions.headsTall)) heads tall in true-to-body mode.")
-                .font(.caption).foregroundStyle(Studio.inkSecondary)
+                .font(.caption).foregroundStyle(Studio.inkSecondary).studioFullText()
+        } header: {
+            Text("Where each proportion comes from").studioFullText()
         }
     }
 }

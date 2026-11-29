@@ -39,8 +39,7 @@ struct StudioView: View {
         .safeAreaInset(edge: .top, spacing: 0) {
             figureViewControl
         }
-        .navigationTitle(design.name)
-        .navigationBarTitleDisplayMode(.inline)
+        .studioReadableTitle(design.name)
         .toolbar { toolbar }
         .onAppear(perform: setUp)
         .onDisappear { saveNow() }
@@ -180,13 +179,15 @@ struct StudioView: View {
             }
             .accessibilityLabel("Smudge")
             Menu {
-                Toggle("Mirror", isOn: Binding(get: { controller.mirror.enabled }, set: { controller.mirror.enabled = $0 }))
+                Toggle(isOn: Binding(get: { controller.mirror.enabled }, set: { controller.mirror.enabled = $0 })) {
+                    Text("Mirror").studioFullText()
+                }
                 Button { controller.setMirrorAxis(.vertical) } label: { mirrorAxisLabel("Vertical", .vertical) }
                 Button { controller.setMirrorAxis(.horizontal) } label: { mirrorAxisLabel("Horizontal", .horizontal) }
                 Button { controller.setMirrorAxis(.both) } label: { mirrorAxisLabel("Both", .both) }
                 Button("Center the axis") { controller.centerMirror() }
                 Section("Move it") {
-                    Text("Drag the dashed line, or the handle at its end.")
+                    Text("Drag the dashed line, or the handle at its end.").studioFullText()
                 }
             } label: {
                 Image(systemName: controller.mirror.symbolName)
@@ -204,7 +205,9 @@ struct StudioView: View {
             .accessibilityLabel("Color")
             .popover(isPresented: $showColor) { ColorPanel(controller: controller, palettes: palettes) }
             Menu {
-                Toggle("Draw with finger", isOn: $controller.fingerDrawing)
+                Toggle(isOn: $controller.fingerDrawing) {
+                    Text("Draw with finger").studioFullText()
+                }
                 Button("Fit to screen", systemImage: "arrow.up.left.and.arrow.down.right") { fitToken += 1 }
                 Divider()
                 Button("PNG of this view", systemImage: "photo") { exportPNG() }

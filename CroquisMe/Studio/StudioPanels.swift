@@ -409,10 +409,24 @@ struct LayersPanel: View {
     @State private var renamingID: UUID?
     @State private var newName = ""
     @FocusState private var nameFieldFocused: Bool
+    @AppStorage("croquis.layersPanelGuideSeen") private var guideSeen = false
+    @State private var showGuide = false
 
     var body: some View {
         NavigationStack {
             List {
+                if showGuide {
+                    Section {
+                        Text("Touch and hold a layer to rename it, delete it, duplicate it, or merge it.")
+                        Text("The three lines on the right are for dragging to change the order. They are not a menu.")
+                        Button("Got it") {
+                            guideSeen = true
+                            showGuide = false
+                        }
+                    } header: {
+                        Text("How layers work")
+                    }
+                }
                 Section {
                     ForEach(controller.stack.layers.reversed()) { layer in
                         row(layer)
@@ -422,6 +436,10 @@ struct LayersPanel: View {
                         guard let first = source.first else { return }
                         let id = Array(controller.stack.layers.reversed())[first].id
                         controller.moveLayer(id, toTopIndex: destination > first ? destination - 1 : destination)
+                    }
+                } footer: {
+                    if controller.stack.layers.count == 1 {
+                        Text("The last layer stays.")
                     }
                 }
                 Section("Croquis (locked reference)") {
@@ -457,6 +475,9 @@ struct LayersPanel: View {
             .navigationTitle("Layers · \(controller.view.label)")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
+                ToolbarItem(placement: .topBarLeading) {
+                    Button("Layer tips", systemImage: "questionmark.circle") { showGuide = true }
+                }
                 ToolbarItem(placement: .topBarTrailing) {
                     Button("Add layer", systemImage: "plus") { controller.addLayer() }
                 }
@@ -467,6 +488,7 @@ struct LayersPanel: View {
             }
         }
         .frame(minWidth: 360, minHeight: 560)
+        .onAppear { if !guideSeen { showGuide = true } }
         .onDisappear { commitRename() }
         .onChange(of: controller.stack.activeLayerID) { _, id in
             guard let renamingID, renamingID != id else { return }
@@ -495,6 +517,15 @@ struct LayersPanel: View {
         renamingID = nil
         nameFieldFocused = false
         storeName(draft, for: id)
+    }
+
+    private func delete(_ layer: LayerInfo) {
+        guard controller.stack.layers.count > 1 else { return }
+        if renamingID == layer.id {
+            renamingID = nil
+            nameFieldFocused = false
+        }
+        controller.deleteLayer(layer.id)
     }
 
     /// Blank names are left unchanged so a cleared field does not wipe the row.
@@ -574,8 +605,23 @@ struct LayersPanel: View {
                 }
                 .buttonStyle(.borderless)
                 .accessibilityLabel("Rename \(layer.name)")
+                deleteButton(layer)
             }
         }
+    }
+
+    private var canDeleteLayer: Bool { controller.stack.layers.count > 1 }
+
+    private func deleteButton(_ layer: LayerInfo) -> some View {
+        Button { delete(layer) } label: {
+            Image(systemName: "trash")
+                .foregroundStyle(canDeleteLayer ? Studio.inkSecondary : Studio.inkSecondary.opacity(0.35))
+                .frame(width: 32, height: 28)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.borderless)
+        .disabled(!canDeleteLayer)
+        .accessibilityLabel(canDeleteLayer ? "Delete \(layer.name)" : "The last layer stays")
     }
 
     @ViewBuilder
@@ -586,6 +632,11 @@ struct LayersPanel: View {
         Button("Clear", systemImage: "eraser") { controller.clearLayer(layer.id) }
         Button("Move up", systemImage: "arrow.up") { controller.moveLayer(layer.id, by: 1) }
         Button("Move down", systemImage: "arrow.down") { controller.moveLayer(layer.id, by: -1) }
-        Button("Delete", systemImage: "trash", role: .destructive) { controller.deleteLayer(layer.id) }
+        if canDeleteLayer {
+            Button("Delete", systemImage: "trash", role: .destructive) { delete(layer) }
+        } else {
+            Button("The last layer stays", systemImage: "trash") {}
+                .disabled(true)
+        }
     }
 }

@@ -34,6 +34,11 @@ struct StudioView: View {
                 .onDrop(of: [.data], isTargeted: nil, perform: handleDrop)
             quickPanel
         }
+        // iPad drops a principal toolbar item under the title and the drawing tools.
+        // Front | Back sits on the canvas chrome so it stays visible without a menu.
+        .safeAreaInset(edge: .top, spacing: 0) {
+            figureViewControl
+        }
         .navigationTitle(design.name)
         .navigationBarTitleDisplayMode(.inline)
         .toolbar { toolbar }
@@ -108,15 +113,42 @@ struct StudioView: View {
 
     // MARK: - Toolbar
 
+    /// Front and back are separate layer stacks. The control calls `switchView`.
+    private var figureViewSelection: Binding<FigureView> {
+        Binding(get: { controller.view }, set: { controller.switchView(to: $0) })
+    }
+
+    private var figureViewPicker: some View {
+        Picker("Figure view", selection: figureViewSelection) {
+            ForEach(FigureView.allCases) { view in
+                Text(view.label).tag(view)
+            }
+        }
+        .pickerStyle(.segmented)
+    }
+
+    /// Warm gray of the drawing surface, so the switch reads as part of the canvas.
+    private var canvasSurround: Color {
+        Color(.sRGB, red: 0.86, green: 0.84, blue: 0.81)
+    }
+
+    private var figureViewControl: some View {
+        figureViewPicker
+            .frame(width: 220)
+            .padding(5)
+            .background(Studio.card, in: RoundedRectangle(cornerRadius: 11, style: .continuous))
+            .overlay(
+                RoundedRectangle(cornerRadius: 11, style: .continuous)
+                    .stroke(Studio.ink.opacity(0.12), lineWidth: 1)
+            )
+            .accessibilityIdentifier("studio-figure-view")
+            .padding(.vertical, 8)
+            .frame(maxWidth: .infinity)
+            .background(canvasSurround)
+    }
+
     @ToolbarContentBuilder
     private var toolbar: some ToolbarContent {
-        ToolbarItem(placement: .principal) {
-            Picker("View", selection: Binding(get: { controller.view }, set: { controller.switchView(to: $0) })) {
-                ForEach(FigureView.allCases) { Text($0.label).tag($0) }
-            }
-            .pickerStyle(.segmented)
-            .frame(width: 180)
-        }
         ToolbarItemGroup(placement: .topBarTrailing) {
             Button("Undo", systemImage: "arrow.uturn.backward") { controller.undoLast() }.disabled(!controller.canUndo)
             Button("Redo", systemImage: "arrow.uturn.forward") { controller.redoLast() }.disabled(!controller.canRedo)

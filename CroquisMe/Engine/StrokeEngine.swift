@@ -21,6 +21,9 @@ struct Stamp: Equatable {
     var angle: Float
     var opacity: Float
     var aspect: Float
+    /// 0 = as drawn, 1 = flip the tip left-right, 2 = flip it top-bottom. Mirrors use this so a chisel matches.
+    /// Layout is the `StampInstance` struct in Shaders.metal; keep the fields in this order.
+    var flip: Float = 0
 }
 
 /// Turns samples into evenly spaced stamps along a smoothed path, applying the brush's dynamics.

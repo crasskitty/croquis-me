@@ -122,7 +122,21 @@ struct Brush: Codable, Identifiable, Equatable {
 }
 
 enum BrushPresets {
-    static let all: [Brush] = [pencil, technicalPen, fineliner, marker, gouache, airbrush, chalk, knitStamp, eraser]
+    static let all: [Brush] = [hardRound, pencil, technicalPen, fineliner, marker, gouache, airbrush, chalk, knitStamp, eraser]
+
+    /// Opaque circle. Distinct from the thin technical pen: this is the plain hard round.
+    static var hardRound: Brush {
+        var b = Brush(name: "Hard Round", category: "Inking", source: "Built in")
+        b.hardness = 1
+        b.size = 16
+        b.spacing = 0.04
+        b.flow = 1
+        b.opacity = 1
+        b.pressureSize = 0.25
+        b.minSizeFraction = 0.45
+        b.streamline = 0.35
+        return b
+    }
 
     static var pencil: Brush {
         var b = Brush(name: "Sketch Pencil", category: "Sketching", source: "Built in")

@@ -4,7 +4,7 @@ import Foundation
 import Metal
 
 enum StudioTool: String {
-    case brush, eraser, eyedropper
+    case brush, eraser, eyedropper, fill, smudge
 }
 
 /// One undo step for a view. Layer structure changes keep the pixels of layers they remove.
@@ -29,6 +29,8 @@ final class StudioController: ObservableObject {
     @Published var tool: StudioTool = .brush
     @Published var brush: Brush = BrushPresets.fineliner
     @Published var eraserBrush: Brush = BrushPresets.eraser
+    /// Symmetry guide for the stroke in progress. Off until the user turns it on. Position is in canvas pixels.
+    @Published var mirror = MirrorGuide.centered()
     @Published var color = HSBColor(hue: 0.02, saturation: 0.1, brightness: 0.12)
     @Published var fingerDrawing = false
     @Published private(set) var canUndo = false
@@ -40,6 +42,9 @@ final class StudioController: ObservableObject {
     private var undo: [FigureView: [UndoStep]] = [:]
     private var redo: [FigureView: [UndoStep]] = [:]
     private var engine: StrokeEngine?
+    private var smudge: SmudgeBuffer?
+    private var smudgeBefore: [UInt8]?
+    private var smudgeLayerID: UUID?
     private var strokeSeed: UInt64 = 1
     static let undoLimit = 40
 
@@ -56,9 +61,9 @@ final class StudioController: ObservableObject {
 
     var activeBrush: Brush { tool == .eraser ? eraserBrush : brush }
 
-    func attach(drawablePixelFormat: MTLPixelFormat, device: MTLDevice?) {
+    func attach(drawablePixelFormat: MTLPixelFormat, device: MTLDevice?, library: MTLLibrary? = nil) {
         guard canvas == nil else { return }
-        canvas = MetalCanvas(width: StudioDocument.canvasWidth, height: StudioDocument.canvasHeight, drawablePixelFormat: drawablePixelFormat, device: device)
+        canvas = MetalCanvas(width: StudioDocument.canvasWidth, height: StudioDocument.canvasHeight, drawablePixelFormat: drawablePixelFormat, device: device, library: library)
         loadView(view)
     }
 
@@ -120,6 +125,18 @@ final class StudioController: ObservableObject {
     // MARK: - Strokes
 
     func beginStroke(_ sample: StrokeSample) {
+        switch tool {
+        case .fill:
+            fill(at: sample.point)
+            return
+        case .smudge:
+            beginSmudge(sample)
+            return
+        case .eyedropper:
+            return
+        case .brush, .eraser:
+            break
+        }
         guard let canvas, let layer = stack.activeLayer, layer.isVisible, !layer.isLocked else { return }
         strokeSeed &+= 1
         let brush = activeBrush
@@ -134,27 +151,29 @@ final class StudioController: ObservableObject {
     }
 
     func continueStroke(_ samples: [StrokeSample], predicted: [StrokeSample]) {
+        if smudge != nil { continueSmudge(samples); return }
         guard let canvas, var engine else { return }
         for sample in samples { engine.add(sample) }
         let fresh = Array(engine.stamps[engine.drawnCount...])
-        canvas.drawStrokeStamps(fresh, redraw: false)
+        canvas.drawStrokeStamps(mirror.expand(fresh), redraw: false)
         engine.drawnCount = engine.stamps.count
-        canvas.predictedStamps = predicted.isEmpty ? [] : engine.predictedStamps(predicted)
+        canvas.predictedStamps = predicted.isEmpty ? [] : mirror.expand(engine.predictedStamps(predicted))
         self.engine = engine
         requestDisplay?()
     }
 
     func endStroke() {
+        if smudge != nil { endSmudge(); return }
         guard let canvas, var engine, let layer = stack.activeLayer else { cancelStroke(); return }
         let countBefore = engine.drawnCount
         engine.finish()
         if engine.needsFullRedraw {
-            canvas.drawStrokeStamps(engine.stamps, redraw: true)
+            canvas.drawStrokeStamps(mirror.expand(engine.stamps), redraw: true)
         } else {
-            canvas.drawStrokeStamps(Array(engine.stamps[countBefore...]), redraw: false)
+            canvas.drawStrokeStamps(mirror.expand(Array(engine.stamps[countBefore...])), redraw: false)
         }
         canvas.predictedStamps = []
-        if let patch = canvas.commitStroke(bounds: engine.bounds, opacity: Float(activeBrush.opacity), alphaLocked: layer.alphaLocked) {
+        if let patch = canvas.commitStroke(bounds: mirror.expand(engine.bounds), opacity: Float(activeBrush.opacity), alphaLocked: layer.alphaLocked) {
             push(UndoStep(.pixels(patch)))
         }
         self.engine = nil
@@ -163,12 +182,132 @@ final class StudioController: ObservableObject {
     }
 
     func cancelStroke() {
+        if smudge != nil { cancelSmudge(); return }
         engine = nil
         canvas?.cancelStroke()
         requestDisplay?()
     }
 
-    var isStroking: Bool { engine != nil }
+    var isStroking: Bool { engine != nil || smudge != nil }
+
+    func setMirrorAxis(_ axis: MirrorAxis) {
+        mirror.axis = axis
+        mirror.enabled = true
+        requestDisplay?()
+    }
+
+    func centerMirror() {
+        mirror.verticalX = CGFloat(StudioDocument.canvasWidth) / 2
+        mirror.horizontalY = CGFloat(StudioDocument.canvasHeight) / 2
+        mirror.enabled = true
+        requestDisplay?()
+    }
+
+    /// Drags the guide. `point` is in canvas pixels. A locked line does not move.
+    func moveMirror(_ handle: MirrorHandle, to point: CGPoint) {
+        guard !mirror.locked else { return }
+        mirror.move(handle, to: point, width: CGFloat(StudioDocument.canvasWidth), height: CGFloat(StudioDocument.canvasHeight))
+        requestDisplay?()
+    }
+
+    /// Pins the dashed line so a stroke cannot drag it. Unlocking lets the owner drag it again.
+    func setMirrorLocked(_ locked: Bool) {
+        guard mirror.locked != locked else { return }
+        mirror.locked = locked
+        requestDisplay?()
+    }
+
+    // MARK: - Fill and smudge
+
+    func fill(at point: CGPoint) {
+        guard let canvas, let layer = stack.activeLayer, layer.isVisible, !layer.isLocked,
+              var pixels = canvas.readLayer(layer.id) else { return }
+        let original = pixels
+        let rgb = color.rgb
+        let alpha = UInt8((min(max(color.alpha * brush.opacity, 0), 1) * 255).rounded())
+        let paint = FloodFill.Pixel(r: UInt8((rgb.r * 255).rounded()), g: UInt8((rgb.g * 255).rounded()), b: UInt8((rgb.b * 255).rounded()), a: alpha)
+        let seeds = [point] + mirror.reflectedPoints(of: point)
+        var recorded: [(Int, Int, FloodFill.Pixel)] = []
+        for seed in seeds {
+            let x = Int(seed.x), y = Int(seed.y)
+            guard x >= 0, y >= 0, x < canvas.width, y < canvas.height else { continue }
+            recorded.append((x, y, FloodFill.pixel(original, canvas.width, x, y)))
+        }
+        var bounds = CGRect.null
+        for (x, y, seed) in recorded {
+            guard FloodFill.pixel(pixels, canvas.width, x, y) == seed else { continue }
+            if let rect = FloodFill.fill(&pixels, width: canvas.width, height: canvas.height, x: x, y: y, straight: paint, alphaLocked: layer.alphaLocked) {
+                bounds = bounds.isNull ? rect : bounds.union(rect)
+            }
+        }
+        let region = canvas.pixelRegion(bounds)
+        guard region.size.width > 0, region.size.height > 0, let patch = canvas.patch(layer: layer.id, before: original, after: pixels, region: region) else { return }
+        canvas.writeLayer(layer.id, pixels: pixels, region: region)
+        push(UndoStep(.pixels(patch)))
+        rememberColor()
+        requestDisplay?()
+    }
+
+    private func beginSmudge(_ sample: StrokeSample) {
+        guard let canvas, let layer = stack.activeLayer, layer.isVisible, !layer.isLocked,
+              let bytes = canvas.readLayer(layer.id) else { return }
+        smudgeLayerID = layer.id
+        smudgeBefore = bytes
+        var buffer = SmudgeBuffer(pixels: bytes, width: canvas.width, height: canvas.height)
+        buffer.move(to: smudgePoints(sample.point), radius: smudgeRadius(sample), strength: smudgeStrength(sample), alphaLocked: layer.alphaLocked)
+        smudge = buffer
+    }
+
+    private func continueSmudge(_ samples: [StrokeSample]) {
+        guard var buffer = smudge, let canvas, let id = smudgeLayerID, let layer = stack.layers.first(where: { $0.id == id }) else { return }
+        for sample in samples {
+            buffer.move(to: smudgePoints(sample.point), radius: smudgeRadius(sample), strength: smudgeStrength(sample), alphaLocked: layer.alphaLocked)
+        }
+        let dirty = buffer.takeDirty()
+        smudge = buffer
+        let region = canvas.pixelRegion(dirty)
+        if region.size.width > 0 {
+            canvas.writeLayer(id, pixels: buffer.pixels, region: region)
+        }
+        requestDisplay?()
+    }
+
+    private func endSmudge() {
+        guard var buffer = smudge, let canvas, let id = smudgeLayerID, let before = smudgeBefore else { cancelSmudge(); return }
+        let dirty = buffer.takeDirty()
+        let pending = canvas.pixelRegion(dirty)
+        if pending.size.width > 0 { canvas.writeLayer(id, pixels: buffer.pixels, region: pending) }
+        let region = canvas.pixelRegion(buffer.changed)
+        smudge = nil
+        smudgeBefore = nil
+        smudgeLayerID = nil
+        if let patch = canvas.patch(layer: id, before: before, after: buffer.pixels, region: region) {
+            push(UndoStep(.pixels(patch)))
+        }
+        requestDisplay?()
+    }
+
+    private func cancelSmudge() {
+        if let canvas, let id = smudgeLayerID, let before = smudgeBefore {
+            canvas.writeLayer(id, pixels: before, region: MTLRegionMake2D(0, 0, canvas.width, canvas.height))
+        }
+        smudge = nil
+        smudgeBefore = nil
+        smudgeLayerID = nil
+        requestDisplay?()
+    }
+
+    private func smudgePoints(_ point: CGPoint) -> [CGPoint] { [point] + mirror.reflectedPoints(of: point) }
+
+    private func smudgeRadius(_ sample: StrokeSample) -> CGFloat {
+        let pressure = min(max(sample.pressure, 0), 1)
+        return CGFloat(min(max(brush.size * (0.45 + 0.55 * pressure) / 2, 1), 160))
+    }
+
+    private func smudgeStrength(_ sample: StrokeSample) -> CGFloat {
+        let pressure = min(max(sample.pressure, 0), 1)
+        return CGFloat(min(max(brush.opacity * (0.35 + 0.65 * pressure), 0), 1))
+    }
 
     /// Called every frame by the canvas view.
     func renderComposite() {

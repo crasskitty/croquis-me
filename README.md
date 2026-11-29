@@ -63,8 +63,18 @@ SwiftBridging", by hiding the duplicate module map with a file overlay. It chang
   with coalesced and predicted touches for low lag. Brush settings: tip shape and grain texture,
   spacing, size and opacity pressure curves, tilt and speed response, jitter, scatter, flow,
   streamline, start/end taper, rotation (fixed, follow stroke, pencil azimuth, random).
-- **Built-in brushes**: Sketch Pencil, Technical Pen, Fineliner, Chisel Marker, Gouache, Soft
-  Airbrush, Chalk, Knit Texture Stamp, Eraser.
+- **Built-in brushes**: Hard Round, Sketch Pencil, Technical Pen, Fineliner, Chisel Marker, Gouache, Soft
+  Airbrush, Chalk, Knit Texture Stamp, Eraser. Open Brushes in the studio toolbar and tap one.
+  The left sliders still set size and opacity.
+- **Mirror**: the toolbar mirror menu turns on vertical, horizontal, or both. A dashed line shows
+  the axis (a handle sits at its end). Drag the line or the handle to move it. Lock the line from
+  that menu so a stroke on it draws instead of moving it. The handle becomes a lock, and the
+  toolbar icon shows a lock. Unlock it in the same menu to drag the line again. Strokes, the eraser,
+  fill, and smudge repeat across it on the active layer.
+- **Fill**: the drop tool floods the connected area you tap with the current color. Opacity is the
+  fill's strength. Undo puts the layer back.
+- **Smudge**: the hand tool drags color already on the layer. Size is the finger, opacity is how
+  hard it pulls. It follows the mirror when mirror is on.
 - **Brush import** (Brushes → Import, or drag files onto the canvas):
   - Procreate `.brush` and `.brushset` – reads the shape, grain and the main settings (size,
     opacity, spacing, streamline, jitter, pressure/tilt dynamics, azimuth, taper). Procreate has
@@ -117,7 +127,7 @@ an adult; you can choose bodysuit, underwear or unclothed coverage for figure dr
 
 ## What's stubbed in v1
 
-- **Wet mix** (paint smudging into the colour below): setting exists, not painted yet.
+- **Wet mix** (a brush picking up the colour under each stamp): the setting is stored, but not painted yet. The smudge tool is separate and does work.
 - **Photoshop `.abr` brushes**: shows "not supported yet".
 - **PSD export**: menu item shown as "coming later".
 - **Core ML on-device AI**: stub with notes.

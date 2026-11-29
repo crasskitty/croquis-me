@@ -151,6 +151,66 @@ if let json = try? BrushPresets.pencil.exportJSON(), let back = try? Brush.impor
     check(back.name == "Sketch Pencil" && back.shapePNG == BrushPresets.pencil.shapePNG && back.id != BrushPresets.pencil.id, "brush JSON round trip")
 } else { check(false, "brush JSON") }
 
+// Brushes the studio has to offer while drawing.
+let brushNames = Set(BrushPresets.all.map(\.name))
+for name in ["Hard Round", "Soft Airbrush", "Sketch Pencil", "Chisel Marker", "Chalk"] {
+    check(brushNames.contains(name), "built-in brush \(name)")
+}
+check(BrushPresets.hardRound.hardness == 1 && BrushPresets.airbrush.hardness == 0, "hard round and soft airbrush")
+check(BrushPresets.marker.roundness < 0.5 && BrushPresets.chalk.shapePNG != nil, "marker and textured chalk")
+check(MemoryLayout<Stamp>.stride == 28 && MemoryLayout<Stamp>.alignment == 4, "stamp matches the shader layout")
+
+// Mirror
+let mirrorStamp = Stamp(x: 40, y: 80, size: 10, angle: 0.4, opacity: 1, aspect: 0.3, flip: 0)
+var mirror = MirrorGuide(enabled: true, axis: .vertical, verticalX: 100, horizontalY: 50)
+let mirroredVertical = mirror.reflectedStamps(of: [mirrorStamp])
+check(mirroredVertical.count == 1 && abs(mirroredVertical[0].x - 160) < 0.01 && abs(mirroredVertical[0].y - 80) < 0.01, "vertical mirror position")
+check(abs(mirroredVertical[0].angle - (-0.4)) < 0.001 && mirroredVertical[0].flip == 1, "vertical mirror flips the tip")
+mirror.axis = .horizontal
+let mirroredHorizontal = mirror.reflectedStamps(of: [mirrorStamp])
+check(abs(mirroredHorizontal[0].y - 20) < 0.01 && mirroredHorizontal[0].flip == 2, "horizontal mirror")
+mirror.axis = .both
+let mirroredBoth = mirror.reflectedStamps(of: [mirrorStamp])
+check(mirroredBoth.count == 3 && mirroredBoth[2].flip == 0 && abs(mirroredBoth[2].x - 160) < 0.01 && abs(mirroredBoth[2].y - 20) < 0.01, "both axes")
+mirror.axis = .vertical
+check(mirror.reflectedStamps(of: [Stamp(x: 100, y: 10, size: 4, angle: 0, opacity: 1, aspect: 1)]).isEmpty, "no double stamp on the axis")
+mirror.move(.both, to: CGPoint(x: -5, y: 90), width: 100, height: 80)
+check(mirror.verticalX == 0 && mirror.horizontalY == 80, "mirror axis stays on the canvas")
+let onLine = CGPoint(x: mirror.verticalX, y: 40)
+check(mirror.dragHandle(atCanvas: onLine, viewPoint: onLine, transform: .identity) == .vertical, "unlocked line can be dragged")
+mirror.locked = true
+let lockedX = mirror.verticalX
+let lockedY = mirror.horizontalY
+mirror.move(.both, to: CGPoint(x: 30, y: 10), width: 100, height: 80)
+check(mirror.verticalX == lockedX && mirror.horizontalY == lockedY, "locked axis does not move")
+check(mirror.dragHandle(atCanvas: onLine, viewPoint: onLine, transform: .identity) == nil, "locked line is not a drag")
+check(mirror.reflectedStamps(of: [mirrorStamp]).count == 1, "locked mirror still reflects")
+mirror.locked = false
+mirror.move(.vertical, to: CGPoint(x: 25, y: 0), width: 100, height: 80)
+check(mirror.verticalX == 25, "unlocked axis moves again")
+
+// Fill
+var fillPixels = [UInt8](repeating: 0, count: 8 * 6 * 4)
+for y in 0..<6 { fillPixels[(y * 8 + 3) * 4 + 3] = 255 }
+let filled = FloodFill.fill(&fillPixels, width: 8, height: 6, x: 1, y: 2, straight: FloodFill.Pixel(r: 255, g: 0, b: 0, a: 255), alphaLocked: false)
+check(filled?.width == 3 && FloodFill.pixel(fillPixels, 8, 1, 2).r == 255, "fill paints the tapped side")
+check(FloodFill.pixel(fillPixels, 8, 5, 2).a == 0 && FloodFill.pixel(fillPixels, 8, 3, 2).a == 255 && FloodFill.pixel(fillPixels, 8, 3, 2).r == 0, "fill stops at the line")
+
+// Smudge
+var smudgePixels = [UInt8](repeating: 0, count: 24 * 16 * 4)
+for y in 6...9 {
+    for x in 4...7 {
+        let i = (y * 24 + x) * 4
+        smudgePixels[i] = 255
+        smudgePixels[i + 3] = 255
+    }
+}
+var smudge = SmudgeBuffer(pixels: smudgePixels, width: 24, height: 16)
+smudge.move(to: [CGPoint(x: 6, y: 8)], radius: 4, strength: 1, alphaLocked: false)
+smudge.move(to: [CGPoint(x: 16, y: 8)], radius: 4, strength: 1, alphaLocked: false)
+let smeared = FloodFill.pixel(smudge.pixels, 24, 15, 8)
+check(smeared.r > 100 && smeared.a > 100, "smudge lays the picked-up color down at the end of the stroke (red \(smeared.r))")
+
 // Stroke engine
 var engine = StrokeEngine(brush: BrushPresets.fineliner, seed: 42)
 for i in 0..<60 {
@@ -202,7 +262,7 @@ let shaderPath = CommandLine.arguments.count > 2 ? CommandLine.arguments[2] : "C
 if let device = MTLCreateSystemDefaultDevice(), let source = try? String(contentsOfFile: shaderPath, encoding: .utf8) {
     do {
         let library = try device.makeLibrary(source: source, options: nil)
-        guard let canvas = MetalCanvas(width: 512, height: 512, drawablePixelFormat: .bgra8Unorm, device: device, library: library) else {
+        guard let canvas = MetalCanvas(width: 512, height: 640, drawablePixelFormat: .bgra8Unorm, device: device, library: library) else {
             check(false, "MetalCanvas init"); exit(1)
         }
         let layer = LayerInfo(name: "Ink")
@@ -226,6 +286,52 @@ if let device = MTLCreateSystemDefaultDevice(), let source = try? String(content
         if let patch { canvas.apply(patch, useBefore: true) }
         canvas.composite(stack: stack, strokeOpacity: 1)
         check(canvas.sampleColor(at: CGPoint(x: 250, y: 256)).map { $0.saturation < 0.05 } ?? false, "undo removes the stroke")
+
+        // A half-ink tip, mirrored, must put the ink on the outer side of the reflection.
+        if let tip = BrushShapes.grayPNG(width: 32, height: 32, pixel: { x, _ in x < 16 ? 1 : 0 }) {
+            var half = Brush(name: "Half", category: "Test", source: "Test")
+            half.shapePNG = tip
+            let halfLayer = LayerInfo(name: "Half")
+            canvas.ensureLayer(halfLayer.id)
+            let guide = MirrorGuide(enabled: true, axis: .vertical, verticalX: 200, horizontalY: 128)
+            let original = Stamp(x: 100, y: 128, size: 64, angle: 0, opacity: 1, aspect: 1, flip: 0)
+            canvas.beginStroke(.init(layerID: halfLayer.id, brush: half, color: SIMD4(1, 0, 0, 1), isEraser: false, grainOffset: .zero))
+            canvas.drawStrokeStamps(guide.expand([original]), redraw: true)
+            _ = canvas.commitStroke(bounds: guide.expand(CGRect(x: 60, y: 90, width: 90, height: 80)), opacity: 1, alphaLocked: false)
+            canvas.composite(stack: LayerStack(layers: [halfLayer], activeLayerID: halfLayer.id, showReference: false), strokeOpacity: 1)
+            let inkLeft = canvas.sampleColor(at: CGPoint(x: 80, y: 128))
+            let paperRight = canvas.sampleColor(at: CGPoint(x: 120, y: 128))
+            let inkMirror = canvas.sampleColor(at: CGPoint(x: 320, y: 128))
+            let paperMirror = canvas.sampleColor(at: CGPoint(x: 280, y: 128))
+            check(inkLeft.map { $0.rgb.r > 0.8 } ?? false, "half tip inks its left side")
+            check(paperRight.map { $0.saturation < 0.15 } ?? false, "half tip leaves its right side clear")
+            check(inkMirror.map { $0.rgb.r > 0.8 } ?? false, "mirrored tip inks the outer side")
+            check(paperMirror.map { $0.saturation < 0.15 } ?? false, "mirrored tip leaves the inner side clear")
+        } else { check(false, "half tip png") }
+
+        let studio = StudioController(documentData: nil)
+        studio.attach(drawablePixelFormat: .bgra8Unorm, device: device, library: library)
+        studio.brush = BrushPresets.hardRound
+        studio.brush.size = 20
+        studio.brush.streamline = 0
+        studio.color = HSBColor(hue: 0, saturation: 1, brightness: 1)
+        studio.mirror.enabled = true
+        let axisX = studio.mirror.verticalX
+        let strokeX = axisX - 120
+        func strokeSample(_ point: CGPoint, _ time: TimeInterval) -> StrokeSample {
+            StrokeSample(point: point, pressure: 1, altitude: .pi / 2, azimuth: 0, time: time)
+        }
+        studio.beginStroke(strokeSample(CGPoint(x: strokeX, y: 400), 0))
+        for i in 1...6 {
+            studio.continueStroke([strokeSample(CGPoint(x: strokeX, y: 400 + Double(i) * 8), Double(i) * 0.016)], predicted: [])
+        }
+        studio.endStroke()
+        studio.renderComposite()
+        check(studio.canvas?.sampleColor(at: CGPoint(x: strokeX, y: 424)).map { $0.rgb.r > 0.8 } ?? false, "studio stroke paints")
+        check(studio.canvas?.sampleColor(at: CGPoint(x: axisX + 120, y: 424)).map { $0.rgb.r > 0.8 } ?? false, "studio mirror paints the other side")
+        studio.undoLast()
+        studio.renderComposite()
+        check(studio.canvas?.sampleColor(at: CGPoint(x: strokeX, y: 424)).map { $0.saturation < 0.08 } ?? false, "undo removes the mirrored stroke")
         if let dir = ProcessInfo.processInfo.environment["CROQUIS_PREVIEW_DIR"] {
             let layer2 = LayerInfo(name: "Pencil")
             canvas.ensureLayer(layer2.id)

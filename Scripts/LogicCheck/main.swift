@@ -176,6 +176,18 @@ mirror.axis = .vertical
 check(mirror.reflectedStamps(of: [Stamp(x: 100, y: 10, size: 4, angle: 0, opacity: 1, aspect: 1)]).isEmpty, "no double stamp on the axis")
 mirror.move(.both, to: CGPoint(x: -5, y: 90), width: 100, height: 80)
 check(mirror.verticalX == 0 && mirror.horizontalY == 80, "mirror axis stays on the canvas")
+let onLine = CGPoint(x: mirror.verticalX, y: 40)
+check(mirror.dragHandle(atCanvas: onLine, viewPoint: onLine, transform: .identity) == .vertical, "unlocked line can be dragged")
+mirror.locked = true
+let lockedX = mirror.verticalX
+let lockedY = mirror.horizontalY
+mirror.move(.both, to: CGPoint(x: 30, y: 10), width: 100, height: 80)
+check(mirror.verticalX == lockedX && mirror.horizontalY == lockedY, "locked axis does not move")
+check(mirror.dragHandle(atCanvas: onLine, viewPoint: onLine, transform: .identity) == nil, "locked line is not a drag")
+check(mirror.reflectedStamps(of: [mirrorStamp]).count == 1, "locked mirror still reflects")
+mirror.locked = false
+mirror.move(.vertical, to: CGPoint(x: 25, y: 0), width: 100, height: 80)
+check(mirror.verticalX == 25, "unlocked axis moves again")
 
 // Fill
 var fillPixels = [UInt8](repeating: 0, count: 8 * 6 * 4)

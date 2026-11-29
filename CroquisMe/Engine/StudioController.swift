@@ -203,9 +203,17 @@ final class StudioController: ObservableObject {
         requestDisplay?()
     }
 
-    /// Drags the guide. `point` is in canvas pixels.
+    /// Drags the guide. `point` is in canvas pixels. A locked line does not move.
     func moveMirror(_ handle: MirrorHandle, to point: CGPoint) {
+        guard !mirror.locked else { return }
         mirror.move(handle, to: point, width: CGFloat(StudioDocument.canvasWidth), height: CGFloat(StudioDocument.canvasHeight))
+        requestDisplay?()
+    }
+
+    /// Pins the dashed line so a stroke cannot drag it. Unlocking lets the owner drag it again.
+    func setMirrorLocked(_ locked: Bool) {
+        guard mirror.locked != locked else { return }
+        mirror.locked = locked
         requestDisplay?()
     }
 

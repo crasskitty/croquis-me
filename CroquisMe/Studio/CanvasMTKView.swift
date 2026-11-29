@@ -133,21 +133,9 @@ final class CanvasMTKView: MTKView, UIGestureRecognizerDelegate {
     }
 
     /// The dashed line is grabbable, and the handle at its end is a larger target. A finger can move it even when finger drawing is off.
+    /// A locked line is not grabbable, so the same touch starts a stroke.
     private func mirrorHandle(at viewPoint: CGPoint) -> MirrorHandle? {
-        guard let guide = controller?.mirror, guide.enabled else { return nil }
-        let scale = max(hypot(canvasTransform.a, canvasTransform.b), 0.0001)
-        let lineSlop = 8 / scale
-        let point = canvasPoint(viewPoint)
-        func nearHandle(_ handle: CGPoint) -> Bool {
-            let view = handle.applying(canvasTransform)
-            return hypot(view.x - viewPoint.x, view.y - viewPoint.y) <= 26
-        }
-        let nearVertical = guide.mirrorsVertically && (nearHandle(guide.verticalHandle) || abs(point.x - guide.verticalX) <= lineSlop)
-        let nearHorizontal = guide.mirrorsHorizontally && (nearHandle(guide.horizontalHandle) || abs(point.y - guide.horizontalY) <= lineSlop)
-        if nearVertical && nearHorizontal { return .both }
-        if nearVertical { return .vertical }
-        if nearHorizontal { return .horizontal }
-        return nil
+        controller?.mirror.dragHandle(atCanvas: canvasPoint(viewPoint), viewPoint: viewPoint, transform: canvasTransform)
     }
 
     // MARK: - Gestures
@@ -245,11 +233,11 @@ final class MirrorGuideView: UIView {
         let height = CGFloat(StudioDocument.canvasHeight)
         if guide.mirrorsVertically {
             stroke(from: CGPoint(x: guide.verticalX, y: 0), to: CGPoint(x: guide.verticalX, y: height), in: canvasView, color: color)
-            knob(guide.verticalHandle, in: canvasView, color: color)
+            knob(guide.verticalHandle, in: canvasView, color: color, locked: guide.locked)
         }
         if guide.mirrorsHorizontally {
             stroke(from: CGPoint(x: 0, y: guide.horizontalY), to: CGPoint(x: width, y: guide.horizontalY), in: canvasView, color: color)
-            knob(guide.horizontalHandle, in: canvasView, color: color)
+            knob(guide.horizontalHandle, in: canvasView, color: color, locked: guide.locked)
         }
     }
 
@@ -271,14 +259,19 @@ final class MirrorGuideView: UIView {
         path.stroke()
     }
 
-    private func knob(_ canvasPoint: CGPoint, in canvasView: CanvasMTKView, color: UIColor) {
+    private func knob(_ canvasPoint: CGPoint, in canvasView: CanvasMTKView, color: UIColor, locked: Bool) {
         let center = viewPoint(canvasPoint, in: canvasView)
-        let radius: CGFloat = 7
+        let radius: CGFloat = locked ? 13 : 7
         let dot = UIBezierPath(ovalIn: CGRect(x: center.x - radius, y: center.y - radius, width: radius * 2, height: radius * 2))
         UIColor.white.setFill()
         dot.fill()
         color.setStroke()
         dot.lineWidth = 2
         dot.stroke()
+        guard locked else { return }
+        let symbol = UIImage.SymbolConfiguration(pointSize: 12, weight: .semibold)
+        guard let image = UIImage(systemName: "lock.fill", withConfiguration: symbol)?.withTintColor(color, renderingMode: .alwaysOriginal) else { return }
+        let side: CGFloat = 16
+        image.draw(in: CGRect(x: center.x - side / 2, y: center.y - side / 2, width: side, height: side))
     }
 }

@@ -155,6 +155,30 @@ final class CroquisLogicTests: XCTestCase {
         guide.move(.both, to: CGPoint(x: 40, y: 70), width: 100, height: 80)
         XCTAssertEqual(guide.verticalX, 40)
         XCTAssertEqual(guide.horizontalY, 70)
+
+        let onLine = CGPoint(x: 40, y: 10)
+        XCTAssertEqual(guide.dragHandle(atCanvas: onLine, viewPoint: onLine, transform: .identity), .vertical)
+        guide.locked = true
+        guide.move(.vertical, to: CGPoint(x: 80, y: 0), width: 100, height: 80)
+        XCTAssertEqual(guide.verticalX, 40)
+        XCTAssertNil(guide.dragHandle(atCanvas: onLine, viewPoint: onLine, transform: .identity))
+        let offAxis = Stamp(x: 10, y: 80, size: 10, angle: 0.4, opacity: 1, aspect: 0.3, flip: 0)
+        XCTAssertEqual(guide.reflectedStamps(of: [offAxis]).count, 1)
+        guide.locked = false
+        guide.move(.vertical, to: CGPoint(x: 80, y: 0), width: 100, height: 80)
+        XCTAssertEqual(guide.verticalX, 80)
+
+        let controller = StudioController(documentData: nil)
+        controller.mirror.enabled = true
+        let axis = controller.mirror.verticalX
+        controller.setMirrorLocked(true)
+        controller.moveMirror(.vertical, to: CGPoint(x: 12, y: 12))
+        XCTAssertEqual(controller.mirror.verticalX, axis)
+        XCTAssertTrue(controller.mirror.locked)
+        controller.setMirrorLocked(false)
+        controller.moveMirror(.vertical, to: CGPoint(x: 12, y: 12))
+        XCTAssertEqual(controller.mirror.verticalX, 12)
+        XCTAssertFalse(controller.mirror.locked)
     }
 
     func testFloodFillStopsAtALine() {

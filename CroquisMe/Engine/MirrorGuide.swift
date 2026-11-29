@@ -24,6 +24,8 @@ enum MirrorHandle {
 struct MirrorGuide: Equatable {
     var enabled = false
     var axis: MirrorAxis = .vertical
+    /// When true the axis stays put. A touch on the dashed line draws instead of dragging it.
+    var locked = false
     /// X of the left-right axis.
     var verticalX: CGFloat
     /// Y of the top-bottom axis.
@@ -51,6 +53,7 @@ struct MirrorGuide: Equatable {
     }
 
     mutating func move(_ handle: MirrorHandle, to point: CGPoint, width: CGFloat, height: CGFloat) {
+        guard !locked else { return }
         switch handle {
         case .vertical:
             verticalX = min(max(point.x, 0), width)
@@ -60,6 +63,24 @@ struct MirrorGuide: Equatable {
             verticalX = min(max(point.x, 0), width)
             horizontalY = min(max(point.y, 0), height)
         }
+    }
+
+    /// The grab under this touch, or nil when mirror is off, the line is locked, or the touch misses.
+    /// The handle is a larger target than the dashed line. `point` is in canvas pixels; `viewPoint` is in the canvas view.
+    func dragHandle(atCanvas point: CGPoint, viewPoint: CGPoint, transform: CGAffineTransform) -> MirrorHandle? {
+        guard enabled, !locked else { return nil }
+        let scale = max(hypot(transform.a, transform.b), 0.0001)
+        let lineSlop = 8 / scale
+        func nearHandle(_ handle: CGPoint) -> Bool {
+            let view = handle.applying(transform)
+            return hypot(view.x - viewPoint.x, view.y - viewPoint.y) <= 26
+        }
+        let nearVertical = mirrorsVertically && (nearHandle(verticalHandle) || abs(point.x - verticalX) <= lineSlop)
+        let nearHorizontal = mirrorsHorizontally && (nearHandle(horizontalHandle) || abs(point.y - horizontalY) <= lineSlop)
+        if nearVertical && nearHorizontal { return .both }
+        if nearVertical { return .vertical }
+        if nearHorizontal { return .horizontal }
+        return nil
     }
 
     /// The original stamps plus their reflections. Unchanged when mirror is off.

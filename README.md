@@ -67,7 +67,9 @@ SwiftBridging", by hiding the duplicate module map with a file overlay. It chang
   Airbrush, Chalk, Knit Texture Stamp, Eraser. Open Brushes in the studio toolbar and tap one.
   The left sliders still set size and opacity.
 - **Mirror**: the toolbar mirror menu turns on vertical, horizontal, or both. A dashed line shows
-  the axis (a handle sits at its end). Drag the line or the handle to move it. Strokes, the eraser,
+  the axis (a handle sits at its end). Drag the line or the handle to move it. Lock the line from
+  that menu so a stroke on it draws instead of moving it. The handle becomes a lock, and the
+  toolbar icon shows a lock. Unlock it in the same menu to drag the line again. Strokes, the eraser,
   fill, and smudge repeat across it on the active layer.
 - **Fill**: the drop tool floods the connected area you tap with the current color. Opacity is the
   fill's strength. Undo puts the layer back.

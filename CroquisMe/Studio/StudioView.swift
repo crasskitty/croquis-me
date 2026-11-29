@@ -106,6 +106,22 @@ struct StudioView: View {
         }
     }
 
+    /// Axis icon, with a lock on the corner while the dashed line is locked.
+    private var mirrorMenuLabel: some View {
+        Image(systemName: controller.mirror.symbolName)
+            .foregroundStyle(controller.mirror.enabled ? Studio.madder : Studio.ink)
+            .overlay(alignment: .bottomTrailing) {
+                if controller.mirror.enabled && controller.mirror.locked {
+                    Image(systemName: "lock.fill")
+                        .font(.system(size: 8, weight: .bold))
+                        .foregroundStyle(Studio.ink)
+                        .padding(1.5)
+                        .background(Studio.linen, in: Circle())
+                        .offset(x: 5, y: 4)
+                }
+            }
+    }
+
     // MARK: - Toolbar
 
     @ToolbarContentBuilder
@@ -152,15 +168,17 @@ struct StudioView: View {
                 Button { controller.setMirrorAxis(.vertical) } label: { mirrorAxisLabel("Vertical", .vertical) }
                 Button { controller.setMirrorAxis(.horizontal) } label: { mirrorAxisLabel("Horizontal", .horizontal) }
                 Button { controller.setMirrorAxis(.both) } label: { mirrorAxisLabel("Both", .both) }
+                Toggle("Lock the line", isOn: Binding(get: { controller.mirror.locked }, set: { controller.setMirrorLocked($0) }))
                 Button("Center the axis") { controller.centerMirror() }
                 Section("Move it") {
-                    Text("Drag the dashed line, or the handle at its end.")
+                    Text(controller.mirror.locked
+                         ? "The line is locked. A stroke on it draws. Unlock it to drag the line again."
+                         : "Drag the dashed line, or the handle at its end.")
                 }
             } label: {
-                Image(systemName: controller.mirror.symbolName)
-                    .foregroundStyle(controller.mirror.enabled ? Studio.madder : Studio.ink)
+                mirrorMenuLabel
             }
-            .accessibilityLabel("Mirror")
+            .accessibilityLabel(controller.mirror.enabled && controller.mirror.locked ? "Mirror, line locked" : "Mirror")
             Button("Layers", systemImage: "square.3.layers.3d") { showLayers = true }
                 .popover(isPresented: $showLayers) { LayersPanel(controller: controller, hasAIImage: croquis?.aiImage(controller.view) != nil) }
             Button {

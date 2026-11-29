@@ -39,7 +39,7 @@ SwiftBridging", by hiding the duplicate module map with a file overlay. It chang
 
 - **Measurements** – height, bust, underbust, waist, high hip, full hip, shoulder width, inseam,
   plus optional neck, nape-to-waist, arm, upper arm, thigh and calf. Inches by default with a cm
-  switch. Height in inches is feet and inches (`5 ft 7 in`), changed with + and −. Other measurements are one
+  switch. Height in inches is two fields, feet and inches (`5` and `7.5` for 5 ft 7 1/2 in). Other measurements are one
   number. Fractions like `34 1/2` work. An average figure fills anything you leave empty. The
   measurements screen shows where each proportion came from. There is no photo upload.
 - **Croquis** – a vector figure drawn from your proportions:

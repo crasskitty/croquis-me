@@ -162,10 +162,9 @@ enum LengthUnit: String, CaseIterable, Codable, Identifiable {
         return text
     }
 
-    static func feetPartLabel(_ feet: Int) -> String { "\(feet) ft" }
-
-    static func inchesPartLabel(_ inches: Double) -> String {
-        "\(trimmedDecimal(inches, digits: 2)) in"
+    /// A field number such as `7.5` or `7`, with trailing zeros removed.
+    static func plainNumber(_ value: Double) -> String {
+        trimmedDecimal(value, digits: 2)
     }
 
     private static func trimmedDecimal(_ value: Double, digits: Int) -> String {
@@ -177,13 +176,27 @@ enum LengthUnit: String, CaseIterable, Codable, Identifiable {
     }
 }
 
-/// Feet and inches for the height steppers. Stored height stays in inches, inside the plausible range.
+/// Feet and inches for the height fields. Stored height stays in inches, inside the plausible range.
 enum HeightAdjust {
     static var bounds: ClosedRange<Double> { BodyMeasurements.Field.height.plausibleInches }
+
+    /// Half inches the inches field accepts: 0, 0.5, 1, … 11.5.
+    static let inchStep = 0.5
+    static let maximumInchesPart = 11.5
 
     /// 3...7 ft covers 36...90 inches. A 7 ft person can only have a few inches left.
     static var feetRange: ClosedRange<Int> {
         Int(bounds.lowerBound / 12)...Int(bounds.upperBound / 12)
+    }
+
+    static var inchChoices: [Double] {
+        var values: [Double] = []
+        var value = 0.0
+        while value <= maximumInchesPart + 1e-9 {
+            values.append((value / inchStep).rounded() * inchStep)
+            value += inchStep
+        }
+        return values
     }
 
     static func normalized(_ total: Double) -> Double {
@@ -206,13 +219,39 @@ enum HeightAdjust {
         normalized(Double(feet) * 12 + inches)
     }
 
-    /// Stepper range for the inch part. Always contains `current`, and never offers a total past `bounds`.
+    /// Inch span that stays inside `bounds` for this many feet. Always contains `current`.
+    /// The top of the span is a half inch (`11.5`) unless the plausible range stops sooner.
     static func inchesRange(feet: Int, current: Double) -> ClosedRange<Double> {
         let room = bounds.upperBound - Double(feet) * 12
         let floor = max(0, bounds.lowerBound - Double(feet) * 12)
-        let cap = min(11, max(0, room))
+        let cap = min(maximumInchesPart, max(0, room))
         let lower = min(floor, current)
         let upper = max(cap, current)
         return min(lower, upper)...max(lower, upper)
+    }
+
+    /// Whole feet typed in the feet field. `5` is feet. `5.5` is not.
+    static func wholeFeet(from text: String) -> Int? {
+        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty, let feet = Int(trimmed), feet >= 0 else { return nil }
+        return feet
+    }
+
+    /// Inches typed in the inches field. Accepts `7.5` and `7 1/2`. Rejects anything off the half-inch steps, and rejects 12 and above.
+    static func halfInches(from text: String) -> Double? {
+        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return nil }
+        if trimmed.hasSuffix(".") || trimmed.hasSuffix(",") || trimmed.hasSuffix("/") { return nil }
+        // "7 1" is the start of "7 1/2", not eight inches.
+        if trimmed.contains(" "), !trimmed.contains("/") { return nil }
+        guard let value = LengthUnit.parsePlainNumber(trimmed) else { return nil }
+        let snapped = (value / inchStep).rounded() * inchStep
+        guard abs(value - snapped) < 0.001 else { return nil }
+        guard snapped >= -0.001, snapped <= maximumInchesPart + 0.001 else { return nil }
+        return min(maximumInchesPart, max(0, snapped))
+    }
+
+    static func formatInchesPart(_ inches: Double) -> String {
+        LengthUnit.plainNumber(inches)
     }
 }

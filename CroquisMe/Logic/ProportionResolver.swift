@@ -1,7 +1,7 @@
 import Foundation
 
-/// Combines typed measurements, a photo estimate, and the average figure.
-/// Measurements win, the photo fills gaps, the average fills whatever is left.
+/// Builds the figure from typed measurements. An empty field stays on the average figure.
+/// A photo estimate is not used: there is no photo, and a filled tape is never replaced by one.
 struct ResolvedProportions: Equatable {
     var proportions: BodyProportions
     var sources: [ProportionKey: ProportionSource]
@@ -17,29 +17,17 @@ enum ProportionResolver {
     static let limbCircumferencePerWidth = 3.1
 
     static func resolve(measurements: BodyMeasurements, photo: PhotoEstimate?) -> ResolvedProportions {
+        // `photo` remains in the signature so older call sites compile. It does not change the figure.
+        _ = photo
         var proportions = BodyProportions.average
         var sources: [ProportionKey: ProportionSource] = [:]
         for key in ProportionKey.allCases { sources[key] = .average }
 
-        if let photo {
-            for (key, value) in photo.values where value.isFinite && value > 0 {
-                proportions[key] = value
-                sources[key] = .photo
-            }
-            // If the photo moved the shoulders and hips, shift the in-between levels with them
-            // so the average bust and underbust do not end up out of order.
-            for key in [ProportionKey.bustLine, .underbustLine, .highHipLine] where sources[key] == .average {
-                let average = BodyProportions.average
-                let a0 = average[.shoulderLine], a1 = average[.hipLine]
-                let t = (average[key] - a0) / (a1 - a0)
-                proportions[key] = proportions[.shoulderLine] + t * (proportions[.hipLine] - proportions[.shoulderLine])
-            }
-        }
-
-        let height = measurements.height ?? assumedHeightInches
-        let heightWasAssumed = measurements.height == nil
+        let typedHeight = measurements.height.flatMap { $0 > 0 ? $0 : nil }
+        let height = typedHeight ?? assumedHeightInches
+        let heightWasAssumed = typedHeight == nil
         func set(_ key: ProportionKey, _ inches: Double?, divisor: Double = 1) {
-            guard let inches, inches > 0 else { return }
+            guard let inches, inches > 0, inches.isFinite else { return }
             proportions[key] = inches / divisor / height
             sources[key] = .measurement
         }
@@ -49,7 +37,7 @@ enum ProportionResolver {
         set(.waistWidth, measurements.waist, divisor: PhotoEstimate.circumferencePerWidth[.waistWidth]!)
         set(.highHipWidth, measurements.highHip, divisor: PhotoEstimate.circumferencePerWidth[.highHipWidth]!)
         set(.hipWidth, measurements.fullHip, divisor: PhotoEstimate.circumferencePerWidth[.hipWidth]!)
-        // The back shoulder measurement runs across the curve of the back; the front silhouette is a bit wider at the deltoids.
+        // Across-the-back shoulder tape. The front silhouette includes the deltoid, about 4% wider.
         set(.shoulderWidth, measurements.shoulderWidth.map { $0 * 1.04 })
         set(.neckWidth, measurements.neck, divisor: limbCircumferencePerWidth)
         set(.upperArmWidth, measurements.upperArm, divisor: limbCircumferencePerWidth)
@@ -61,22 +49,25 @@ enum ProportionResolver {
             proportions[.crotch] = (height - inseam) / height
             sources[.crotch] = .measurement
         }
-        if let napeToWaist = measurements.napeToWaist, napeToWaist > 0 {
+        if let napeToWaist = measurements.napeToWaist, napeToWaist > 0, napeToWaist < height {
             proportions[.waistLine] = proportions[.neckBase] + napeToWaist / height
             sources[.waistLine] = .measurement
         }
-        // High hip is measured about 4 in below the waist when typed in.
-        if measurements.highHip != nil, sources[.highHipLine] != .photo {
+        // High hip sits about 4 in below the waist. Move that line when either tape is filled,
+        // so an average high-hip level cannot sit above a measured waist.
+        if measurements.highHip != nil || measurements.napeToWaist != nil {
             proportions[.highHipLine] = proportions[.waistLine] + 4 / height
+            sources[.highHipLine] = .measurement
         }
 
-        // When the photo gave no thigh width but the hip is known, keep the thigh in step with the hip.
+        // A missing thigh follows the hip. A typed thigh is left alone.
         if sources[.thighWidth] == .average, sources[.hipWidth] != .average {
             let ratio = BodyProportions.average[.thighWidth] / BodyProportions.average[.hipWidth]
             proportions[.thighWidth] = proportions[.hipWidth] * ratio
         }
 
-        proportions.enforceSanity()
+        let locked = Set(sources.filter { $0.value == .measurement }.map(\.key))
+        proportions.enforceSanity(preserving: locked)
         return ResolvedProportions(proportions: proportions, sources: sources, heightInches: height, heightWasAssumed: heightWasAssumed)
     }
 }

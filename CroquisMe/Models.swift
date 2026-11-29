@@ -14,6 +14,8 @@ final class Croquis {
     @Attribute(.externalStorage) var photoJPEG: Data?
     var modeRaw: String = FigureMode.fashion.rawValue
     var poseRaw: String = FigurePose.standing.rawValue
+    /// Existing croquis have no stored sex. The default is Female.
+    var sexRaw: String = FigureSex.female.rawValue
     var styleJSON: Data = Data()
     @Attribute(.externalStorage) var frontAIImage: Data?
     @Attribute(.externalStorage) var backAIImage: Data?
@@ -53,6 +55,11 @@ final class Croquis {
         set { poseRaw = newValue.rawValue; touch() }
     }
 
+    var sex: FigureSex {
+        get { FigureSex(rawValue: sexRaw) ?? .female }
+        set { sexRaw = newValue.rawValue; touch() }
+    }
+
     var photoEstimate: PhotoEstimate? { landmarks.flatMap { PhotoEstimate(landmarks: $0) } }
 
     var resolved: ResolvedProportions {
@@ -60,7 +67,7 @@ final class Croquis {
     }
 
     func figure(_ view: FigureView) -> CroquisFigure {
-        CroquisGeometry.make(proportions: resolved.proportions, mode: mode, pose: pose, view: view)
+        CroquisGeometry.make(proportions: resolved.proportions, mode: mode, pose: pose, view: view, sex: sex)
     }
 
     func aiImage(_ view: FigureView) -> Data? { view == .front ? frontAIImage : backAIImage }

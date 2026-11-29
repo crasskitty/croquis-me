@@ -17,16 +17,81 @@ check(abs((LengthUnit.inches.parse("34 1/2") ?? 0) - 34.5) < 1e-9, "parse 34 1/2
 check(abs((LengthUnit.centimeters.parse("88,9") ?? 0) - 35) < 1e-9, "parse 88,9 cm")
 check(LengthUnit.inches.format(inches: 34.5) == "34.5 in", "format")
 
-// Resolver: measurements override, photo fills gaps
+// Resolver: a typed tape wins. An empty field stays on the average. A photo is ignored.
 var m = BodyMeasurements()
 m.height = 66; m.bust = 36; m.waist = 28; m.fullHip = 40; m.inseam = 30
 let photo = PhotoEstimate(values: [.waistWidth: 0.5, .shoulderWidth: 0.25, .knee: 0.73], notes: [])
 let r = ProportionResolver.resolve(measurements: m, photo: photo)
 check(r.sources[.waistWidth] == .measurement, "measurement wins over photo")
-check(r.sources[.shoulderWidth] == .photo, "photo fills a gap")
+check(r.sources[.shoulderWidth] == .average, "an empty field stays average, not the photo")
+check(abs(r.proportions[.shoulderWidth] - BodyProportions.average[.shoulderWidth]) < 1e-9, "photo shoulder is not applied")
 check(r.sources[.calfWidth] == .average, "average fills the rest")
 check(abs(r.proportions[.crotch] - (36.0 / 66.0)) < 1e-9, "inseam sets crotch")
 check(abs(r.proportions[.waistWidth] * 66 * 2.75 - 28) < 1e-6, "waist width round-trips")
+check(abs(r.proportions[.waistWidth] - 0.5) > 0.2, "photo does not replace the typed waist")
+
+func resolvedBody(_ fill: (inout BodyMeasurements) -> Void) -> ResolvedProportions {
+    var body = BodyMeasurements()
+    body.height = 66
+    fill(&body)
+    return ProportionResolver.resolve(measurements: body, photo: nil)
+}
+let narrow = resolvedBody { $0.bust = 34; $0.fullHip = 36 }
+let full = resolvedBody { $0.bust = 44; $0.fullHip = 48 }
+let bustRatio = full.proportions[.bustWidth] / narrow.proportions[.bustWidth]
+let hipRatio = full.proportions[.hipWidth] / narrow.proportions[.hipWidth]
+check(abs(bustRatio - 44.0 / 34.0) < 0.02, "bust widths follow 44/34, got \(bustRatio)")
+check(abs(hipRatio - 48.0 / 36.0) < 0.02, "hip widths follow 48/36, got \(hipRatio)")
+func torsoWidth(_ proportions: BodyProportions, _ key: ProportionKey) -> CGFloat {
+    let figure = CroquisGeometry.make(proportions: proportions, mode: .trueToBody, pose: .standing, view: .front)
+    return CroquisGeometry.width(of: figure.body, atY: figure.levels[key] ?? 0)
+}
+let drawnBust = torsoWidth(full.proportions, .bustLine) / torsoWidth(narrow.proportions, .bustLine)
+let drawnHip = torsoWidth(full.proportions, .hipLine) / torsoWidth(narrow.proportions, .hipLine)
+check(abs(drawnBust - 44.0 / 34.0) < 0.04, "drawn bust follows 44/34, got \(drawnBust)")
+check(abs(drawnHip - 48.0 / 36.0) < 0.04, "drawn hip follows 48/36, got \(drawnHip)")
+let fashionBust = CroquisGeometry.figureProportions(full.proportions, mode: .fashion)[.bustWidth]
+    / CroquisGeometry.figureProportions(narrow.proportions, mode: .fashion)[.bustWidth]
+check(abs(fashionBust - 44.0 / 34.0) < 0.02, "fashion keeps the bust ratio, got \(fashionBust)")
+
+let longLeg = resolvedBody { $0.inseam = 40 }
+check(abs(longLeg.proportions[.crotch] - (66.0 - 40.0) / 66.0) < 0.012, "long inseam is not pulled back to the average crotch")
+let nape = resolvedBody { $0.napeToWaist = 12 }
+let expectedWaist = BodyProportions.average[.neckBase] + 12.0 / 66.0
+check(abs(nape.proportions[.waistLine] - expectedWaist) < 0.012, "nape to waist sets the waist line")
+check(abs(nape.proportions[.highHipLine] - (nape.proportions[.waistLine] + 4.0 / 66.0)) < 0.012, "high hip sits 4 in below the waist")
+let highHip = resolvedBody { $0.highHip = 38 }
+check(abs(highHip.proportions[.highHipWidth] * 66 * 2.72 - 38) < 1e-4, "high hip circumference")
+let typedThigh = resolvedBody { $0.fullHip = 48; $0.thigh = 20 }
+check(abs(typedThigh.proportions[.thighWidth] * 66 * 3.1 - 20) < 1e-3, "typed thigh is not replaced by the hip")
+let taller = ProportionResolver.resolve(measurements: { var b = BodyMeasurements(); b.height = 72; b.bust = 36; return b }(), photo: nil)
+let shorter = ProportionResolver.resolve(measurements: { var b = BodyMeasurements(); b.height = 60; b.bust = 36; return b }(), photo: nil)
+check(shorter.proportions[.bustWidth] > taller.proportions[.bustWidth] * 1.15, "height scales the bust width")
+let neck = resolvedBody { $0.neck = 16 }
+check(abs(neck.proportions[.neckWidth] * 66 * 3.1 - 16) < 1e-3, "neck circumference")
+let arm = resolvedBody { $0.upperArm = 14 }
+check(abs(arm.proportions[.upperArmWidth] * 66 * 3.1 - 14) < 1e-3, "upper arm circumference")
+let calf = resolvedBody { $0.calf = 16 }
+check(abs(calf.proportions[.calfWidth] * 66 * 3.1 - 16) < 1e-3, "calf circumference")
+let shoulder = resolvedBody { $0.shoulderWidth = 16 }
+check(abs(shoulder.proportions[.shoulderWidth] * 66 - 16 * 1.04) < 1e-3, "shoulder width")
+let under = resolvedBody { $0.underbust = 32 }
+check(abs(under.proportions[.underbustWidth] * 66 * 2.80 - 32) < 1e-3, "underbust circumference")
+
+let sexBody = resolvedBody { $0.bust = 38; $0.fullHip = 42 }.proportions
+func roles(_ figure: CroquisFigure, _ role: String) -> Int { figure.formLines.filter { $0.role == role }.count }
+let femaleFront = CroquisGeometry.make(proportions: sexBody, mode: .trueToBody, pose: .standing, view: .front, sex: .female)
+let maleFront = CroquisGeometry.make(proportions: sexBody, mode: .trueToBody, pose: .standing, view: .front, sex: .male)
+let femaleBack = CroquisGeometry.make(proportions: sexBody, mode: .trueToBody, pose: .standing, view: .back, sex: .female)
+let maleBack = CroquisGeometry.make(proportions: sexBody, mode: .trueToBody, pose: .standing, view: .back, sex: .male)
+check(roles(femaleFront, "underbust") == 2, "female front has two under-bust curves")
+check(roles(maleFront, "underbust") == 0, "male front has no under-bust cups")
+check(roles(femaleFront, "crotch") == 1 && roles(maleFront, "crotch") == 1, "front barbie seam")
+check(roles(femaleBack, "glute") == 2 && roles(maleBack, "glute") == 2, "both backs have a glute curve on each side")
+check(roles(femaleBack, "crotch") == 1 && roles(maleBack, "crotch") == 1, "back barbie seam")
+check(roles(femaleBack, "underbust") == 0 && roles(maleBack, "underbust") == 0, "backs have no breast curves")
+let bustAt: (CroquisFigure) -> CGFloat = { CroquisGeometry.width(of: $0.body, atY: $0.levels[.bustLine] ?? 0) }
+check(abs(bustAt(femaleFront) - bustAt(maleFront)) < 0.5, "sex does not change the bust width")
 var levelsOK = true
 var prev = 0.0
 for key in ProportionKey.levels { if r.proportions[key] <= prev { levelsOK = false }; prev = r.proportions[key] }

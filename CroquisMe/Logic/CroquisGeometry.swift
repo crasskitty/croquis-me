@@ -175,6 +175,62 @@ enum CroquisGeometry {
         let thighW = L(.thighWidth), kneeW = L(.kneeWidth), calfW = L(.calfWidth), ankleW = L(.ankleWidth)
         let ankleY = L(.ankle), kneeY = L(.knee)
         let upperArmW = L(.upperArmWidth), wristW = L(.wristWidth), armLength = L(.armLength)
+        // Standing thigh, where the hip curve hands the outline to the leg.
+        let yHipLine = L(.hipLine)
+        let yHighLine = L(.highHipLine)
+        let yWaistLine = L(.waistLine)
+        let hipLocalX = hipW * 0.245
+        let kneeLocalX = max(hipW * 0.19, kneeW * 0.62)
+        let thighAlong: CGFloat = 0.14
+        let yHandoff = yHipLine + (kneeY - yHipLine) * thighAlong
+        // The fullest thigh on this pose. Never wider than the measured hip, so the hip stays the crest.
+        let thighOuter = min(hipW / 2, hipLocalX + (kneeLocalX - hipLocalX) * thighAlong + thighW / 2)
+        // An empty high hip stays on the average proportion, but that average must not
+        // pinch the outline into a corner when the full hip is much wider.
+        let highHipPinned = abs(body[.highHipWidth] - BodyProportions.average[.highHipWidth]) > 0.002
+        // Outer half-width from the waist through the top of the thigh.
+        // Vertical at the waist and at the measured hip, so the side sweeps out and
+        // rounds over the hip into the thigh. The hip line is exactly hipW / 2.
+        func outerHipHalf(at y: CGFloat) -> CGFloat {
+            let hipHalf = hipW / 2
+            let waistHalf = waistW / 2
+            if y <= yWaistLine { return waistHalf }
+            if y >= yHandoff { return thighOuter }
+            func along(_ y0: CGFloat, _ x0: CGFloat, _ handleOut: CGFloat, _ y1: CGFloat, _ x1: CGFloat, _ handleIn: CGFloat, _ sampleY: CGFloat) -> CGFloat {
+                var lo: CGFloat = 0
+                var hi: CGFloat = 1
+                for _ in 0..<16 {
+                    let t = (lo + hi) / 2
+                    let u = 1 - t
+                    let yt = u * u * u * y0 + 3 * u * u * t * (y0 + handleOut) + 3 * u * t * t * (y1 - handleIn) + t * t * t * y1
+                    if yt < sampleY { lo = t } else { hi = t }
+                }
+                let t = (lo + hi) / 2
+                let u = 1 - t
+                return u * u * u * x0 + 3 * u * u * t * x0 + 3 * u * t * t * x1 + t * t * t * x1
+            }
+            let rise = hipHalf - waistHalf
+            if rise <= 0.5 {
+                let t = min(max((y - yWaistLine) / max(yHipLine - yWaistLine, 1), 0), 1)
+                return waistHalf + (hipHalf - waistHalf) * smooth(t)
+            }
+            if y <= yHipLine {
+                let span = yHipLine - yWaistLine
+                var half = along(yWaistLine, waistHalf, span * 0.42, yHipLine, hipHalf, span * 0.52, y)
+                if highHipPinned {
+                    let band = max(yHipLine - yHighLine, 1)
+                    let d = abs(y - yHighLine) / band
+                    if d < 1 {
+                        let influence = 0.5 * (1 + cos(.pi * d))
+                        let pinned = highHipW / 2
+                        if pinned > half { half += (pinned - half) * influence }
+                    }
+                }
+                return min(half, hipHalf)
+            }
+            let drop = yHandoff - yHipLine
+            return along(yHipLine, hipHalf, drop * 0.58, yHandoff, thighOuter, drop * 0.30, y)
+        }
 
         func torsoSide(_ side: CGFloat) -> [CGPoint] {
             let shoulderX = shoulderW / 2
@@ -184,11 +240,9 @@ enum CroquisGeometry {
             let yBust = L(.bustLine)
             let yUnder = L(.underbustLine)
             let yWaist = L(.waistLine)
-            let yHigh = L(.highHipLine)
-            let yHip = L(.hipLine)
             // The armpit sits inside the bust so the chest reads as volume without widening the measured bust.
             let armpitX = min(bustX * 0.90, shoulderX * 0.74)
-            let stations: [(CGFloat, CGFloat)] = [
+            var stations: [(CGFloat, CGFloat)] = [
                 (headH * 0.78, neckW * 0.42),
                 // Neck base is the measured front width (circumference / 3.1).
                 (yNeck, neckW * 0.50),
@@ -201,14 +255,20 @@ enum CroquisGeometry {
                 (lerp(yBust, yUnder, 0.5), (bustW + underbustW) / 4),
                 (yUnder, underbustW / 2),
                 (lerp(yUnder, yWaist, 0.55), (underbustW + waistW) / 4),
-                (yWaist, waistW / 2),
-                (lerp(yWaist, yHigh, 0.45), (waistW + highHipW) / 4),
-                (yHigh, highHipW / 2),
-                (lerp(yHigh, yHip, 0.45), lerp(highHipW, hipW, 0.40) / 2),
-                (lerp(yHigh, yHip, 0.72), lerp(highHipW, hipW, 0.72) / 2),
-                (lerp(yHigh, yHip, 0.90), hipW * 0.485),
-                (yHip, hipW / 2)
+                (yWaist, waistW / 2)
             ]
+            // One sample sits on the hip line at exactly half the measured hip.
+            let steps = 22
+            var hipSample = stations.count
+            for step in 1...steps {
+                let y = yWaist + (yHandoff - yWaist) * CGFloat(step) / CGFloat(steps)
+                stations.append((y, outerHipHalf(at: y)))
+                if abs(y - yHipLine) < abs(stations[hipSample].0 - yHipLine) {
+                    hipSample = stations.count - 1
+                }
+            }
+            stations[hipSample] = (yHipLine, hipW / 2)
+            stations.sort { $0.0 < $1.0 }
             return stations.map { deform(CGPoint(x: side * $0.1, y: $0.0)) }
         }
 
@@ -265,12 +325,12 @@ enum CroquisGeometry {
                 knee = CGPoint(x: hipJoint.x + (standingKnee.x - side * hipW * 0.245), y: kneeY)
             }
 
-            // Thigh tape is the fullest part of the thigh. The hip station stays wide
-            // enough to share the torso's hip, so the two outlines do not cross.
+            // Thigh tape is the fullest part of the thigh. The hip outline belongs to the torso
+            // until the handoff, so the leg must not add a second edge there.
             let thighFull = thighW
             let stations: [(CGPoint, CGFloat)] = [
                 (hipJoint, hipW * 0.52),
-                (lerpPoint(hipJoint, knee, 0.14), thighFull),
+                (lerpPoint(hipJoint, knee, thighAlong), thighFull),
                 (lerpPoint(hipJoint, knee, 0.42), (thighFull + kneeW) * 0.5),
                 (lerpPoint(hipJoint, knee, 0.78), kneeW * 0.96),
                 (knee, kneeW),
@@ -284,8 +344,22 @@ enum CroquisGeometry {
             let footDrop = max(H - ankleY, ankleW)
             let soleY = min(planted ? H : ankle.y + footDrop, H)
             let edges = limbEdges(stations)
-            let outerEdge = side > 0 ? edges.right : edges.left
+            var outerEdge = side > 0 ? edges.right : edges.left
             let innerEdge = side > 0 ? edges.left : edges.right
+            // Keep the outer thigh inside the torso arc above the handoff, and on the
+            // arc at the handoff, so the union does not add a second corner.
+            if !walking {
+                let span = max(yHandoff - yHipLine, 1)
+                for index in outerEdge.indices {
+                    let point = outerEdge[index]
+                    if point.y > yHandoff + 8 { continue }
+                    let closeness = min(max((yHandoff - point.y) / span, 0), 1)
+                    let inset = point.y >= yHandoff ? 0 : (0.8 + 2.2 * closeness)
+                    let limit = outerHipHalf(at: min(point.y, yHandoff)) - inset
+                    if side > 0, point.x > limit { outerEdge[index].x = limit }
+                    if side < 0, point.x < -limit { outerEdge[index].x = -limit }
+                }
+            }
             let down = normalized(CGPoint(x: ankle.x - knee.x, y: ankle.y - knee.y))
             var out = CGPoint(x: -down.y, y: down.x)
             if out.x * side < 0 { out = CGPoint(x: -out.x, y: -out.y) }
@@ -337,12 +411,16 @@ enum CroquisGeometry {
                 control2: innerLead
             )
             addSmooth(legPath, through: Array(innerEdge.reversed()))
-            let hipCenter = stations[0].0
-            let hipSpan = stations[0].1
-            let hipTangent = normalized(CGPoint(x: stations[1].0.x - hipCenter.x, y: stations[1].0.y - hipCenter.y))
-            legPath.addQuadCurve(
-                to: outerEdge[0],
-                control: CGPoint(x: hipCenter.x - hipTangent.x * hipSpan * 0.42, y: hipCenter.y - hipTangent.y * hipSpan * 0.42)
+            // Close across the top of the thigh inside the pelvis. Rising above the
+            // hip would stick out of the torso and turn into a shelf.
+            let innerTop = innerEdge[0]
+            let outerTop = outerEdge[0]
+            let topY = min(innerTop.y, outerTop.y)
+            let spanX = outerTop.x - innerTop.x
+            legPath.addCurve(
+                to: outerTop,
+                control1: CGPoint(x: innerTop.x + spanX * 0.25, y: topY),
+                control2: CGPoint(x: innerTop.x + spanX * 0.75, y: topY)
             )
             legPath.closeSubpath()
             let toe = CGMutablePath()
@@ -385,10 +463,20 @@ enum CroquisGeometry {
         let rightTorso = torsoSide(1)
         torso.move(to: leftTorso[0])
         addSmooth(torso, through: leftTorso)
+        let endHalf = outerHipHalf(at: yHandoff)
         let crotch = deform(CGPoint(x: 0, y: L(.crotch) + 0.006 * H))
-        let tuckY = (L(.hipLine) + L(.crotch)) / 2 + 0.008 * H
-        torso.addQuadCurve(to: crotch, control: deform(CGPoint(x: -hipW * 0.26, y: tuckY)))
-        torso.addQuadCurve(to: rightTorso.last!, control: deform(CGPoint(x: hipW * 0.26, y: tuckY)))
+        // At the handoff the outline turns the corner over to the leg.
+        // This close bends inward, inside the thigh, so it cannot add a hip point.
+        torso.addCurve(
+            to: crotch,
+            control1: deform(CGPoint(x: -endHalf * 0.62, y: yHandoff + 0.012 * H)),
+            control2: deform(CGPoint(x: -hipW * 0.10, y: L(.crotch)))
+        )
+        torso.addCurve(
+            to: rightTorso.last!,
+            control1: deform(CGPoint(x: hipW * 0.10, y: L(.crotch))),
+            control2: deform(CGPoint(x: endHalf * 0.62, y: yHandoff + 0.012 * H))
+        )
         addSmooth(torso, through: Array(rightTorso.reversed()))
         torso.closeSubpath()
 

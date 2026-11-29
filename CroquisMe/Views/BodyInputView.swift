@@ -50,11 +50,25 @@ struct BodyInputView: View {
     }
 
     private var figurePreview: some View {
-        FrontBackPreview(croquis: croquis)
-            .padding(.horizontal)
-            .padding(.vertical, 8)
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .background(Studio.linen)
+        VStack(spacing: 6) {
+            FrontBackPreview(croquis: croquis)
+            Text(figureHeightCaption)
+                .font(.caption.weight(.semibold))
+                .monospacedDigit()
+                .foregroundStyle(Studio.ink)
+                .accessibilityIdentifier("height-figure-caption")
+        }
+        .padding(.horizontal)
+        .padding(.vertical, 8)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .background(Studio.linen)
+    }
+
+    private var figureHeightCaption: String {
+        if let inches = croquis.measurements.height {
+            return unit.formatHeight(inches: inches)
+        }
+        return "Height not set"
     }
 
     // MARK: Measurements
@@ -65,7 +79,12 @@ struct BodyInputView: View {
                 ForEach(LengthUnit.allCases) { Text($0.displayName).tag($0.rawValue) }
             }
             .pickerStyle(.segmented)
-            ForEach(BodyMeasurements.Field.allCases.filter(\.isCore)) { field in fieldRow(field) }
+            if unit == .inches {
+                heightEditor
+            }
+            ForEach(BodyMeasurements.Field.allCases.filter { field in
+                field.isCore && (field != .height || unit != .inches)
+            }) { field in fieldRow(field) }
             DisclosureGroup("More measurements (optional)", isExpanded: $showExtras) {
                 ForEach(BodyMeasurements.Field.allCases.filter { !$0.isCore }) { field in fieldRow(field) }
             }
@@ -74,6 +93,101 @@ struct BodyInputView: View {
         } footer: {
             Text("Leave a field empty to use the average figure for that proportion.")
         }
+    }
+
+    /// Inches-mode height is feet and inches steppers, not one string such as "5 ft 7 in".
+    /// That string is hard to change on iPad: the cursor sits in the words, and the keyboard covers the row.
+    private var heightEditor: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            if let total = croquis.measurements.height {
+                let parts = HeightAdjust.parts(of: total)
+                HStack {
+                    Text("Height")
+                        .lineLimit(1)
+                        .layoutPriority(1)
+                    Spacer(minLength: 12)
+                    Text(LengthUnit.feetAndInches(fromInches: total))
+                        .font(.body.weight(.semibold))
+                        .monospacedDigit()
+                        .accessibilityIdentifier("height-readout")
+                }
+                Stepper(value: heightFeet, in: HeightAdjust.feetRange) {
+                    HStack {
+                        Text("Feet").lineLimit(1)
+                        Spacer(minLength: 12)
+                        Text(LengthUnit.feetPartLabel(parts.feet))
+                            .foregroundStyle(Studio.inkSecondary)
+                            .monospacedDigit()
+                    }
+                }
+                .controlSize(.large)
+                .accessibilityIdentifier("height-feet-stepper")
+                Stepper(
+                    value: heightInches,
+                    in: HeightAdjust.inchesRange(feet: parts.feet, current: parts.inches),
+                    step: 1
+                ) {
+                    HStack {
+                        Text("Inches").lineLimit(1)
+                        Spacer(minLength: 12)
+                        Text(LengthUnit.inchesPartLabel(parts.inches))
+                            .foregroundStyle(Studio.inkSecondary)
+                            .monospacedDigit()
+                    }
+                }
+                .controlSize(.large)
+                .accessibilityIdentifier("height-inches-stepper")
+                Button("Clear height", action: { setHeight(nil) })
+                    .buttonStyle(.borderless)
+                    .foregroundStyle(Studio.inkSecondary)
+                    .accessibilityIdentifier("height-clear")
+            } else {
+                Button {
+                    setHeight(ProportionResolver.assumedHeightInches)
+                } label: {
+                    HStack {
+                        Text("Height")
+                            .foregroundStyle(Studio.ink)
+                            .lineLimit(1)
+                        Spacer(minLength: 12)
+                        Text("Set \(LengthUnit.feetAndInches(fromInches: ProportionResolver.assumedHeightInches))")
+                            .foregroundStyle(Studio.madder)
+                            .lineLimit(1)
+                    }
+                }
+                .buttonStyle(.borderless)
+                .accessibilityIdentifier("height-set")
+            }
+            Text(helpText(.height))
+                .font(.caption2)
+                .foregroundStyle(Studio.inkSecondary)
+        }
+    }
+
+    private var heightFeet: Binding<Int> {
+        Binding(
+            get: { HeightAdjust.parts(of: croquis.measurements.height ?? ProportionResolver.assumedHeightInches).feet },
+            set: { newFeet in
+                let inches = HeightAdjust.parts(of: croquis.measurements.height ?? ProportionResolver.assumedHeightInches).inches
+                setHeight(HeightAdjust.total(feet: newFeet, inches: inches))
+            }
+        )
+    }
+
+    private var heightInches: Binding<Double> {
+        Binding(
+            get: { HeightAdjust.parts(of: croquis.measurements.height ?? ProportionResolver.assumedHeightInches).inches },
+            set: { newInches in
+                let feet = HeightAdjust.parts(of: croquis.measurements.height ?? ProportionResolver.assumedHeightInches).feet
+                setHeight(HeightAdjust.total(feet: feet, inches: newInches))
+            }
+        )
+    }
+
+    private func setHeight(_ inches: Double?) {
+        var measurements = croquis.measurements
+        measurements.height = inches.map { HeightAdjust.normalized($0) }
+        croquis.measurements = measurements
     }
 
     private func fieldRow(_ field: BodyMeasurements.Field) -> some View {
@@ -106,7 +220,7 @@ struct BodyInputView: View {
 
     private func helpText(_ field: BodyMeasurements.Field) -> String {
         if field == .height, unit == .inches {
-            return "\(field.help) Feet and inches, such as 5 ft 7 in or 5'7\"."
+            return "\(field.help) Use + and − to set feet and inches."
         }
         return field.help
     }

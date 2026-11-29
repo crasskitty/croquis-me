@@ -27,6 +27,31 @@ final class CroquisLogicTests: XCTestCase {
         XCTAssertEqual(LengthUnit.centimeters.parseHeight("165.1") ?? 0, 65, accuracy: 1e-9)
         XCTAssertNil(LengthUnit.inches.parse("5 ft 7 in"))
         XCTAssertEqual(LengthUnit.heightNote(inches: 65), "5 ft 5 in (165 cm)")
+        let parts = HeightAdjust.parts(of: 67)
+        XCTAssertEqual(parts.feet, 5)
+        XCTAssertEqual(parts.inches, 7, accuracy: 1e-9)
+        XCTAssertEqual(HeightAdjust.parts(of: 67.5).inches, 7.5, accuracy: 1e-9)
+        XCTAssertEqual(HeightAdjust.total(feet: 5, inches: 8), 68, accuracy: 1e-9)
+        XCTAssertEqual(HeightAdjust.total(feet: 7, inches: 11), 90, accuracy: 1e-9)
+        XCTAssertEqual(HeightAdjust.total(feet: 2, inches: 0), 36, accuracy: 1e-9)
+        XCTAssertLessThanOrEqual(HeightAdjust.inchesRange(feet: 7, current: 6).upperBound, 6.01)
+    }
+
+    func testHeightChangesFigureWidth() {
+        var measurements = BodyMeasurements()
+        measurements.height = 60
+        measurements.bust = 36
+        measurements.waist = 28
+        measurements.fullHip = 40
+        let croquis = Croquis(name: "Tall")
+        croquis.measurements = measurements
+        let shorter = croquis.figure(.front).bounds.width
+        measurements.height = 72
+        croquis.measurements = measurements
+        let taller = croquis.figure(.front).bounds.width
+        XCTAssertGreaterThan(shorter, taller + 1, "The same circumferences on a taller body draw a narrower figure")
+        XCTAssertFalse(croquis.resolved.heightWasAssumed)
+        XCTAssertEqual(croquis.resolved.heightInches, 72, accuracy: 1e-9)
     }
 
     func testHeightCaptionUsesFeet() {

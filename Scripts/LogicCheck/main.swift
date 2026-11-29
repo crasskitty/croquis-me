@@ -34,6 +34,15 @@ check(LengthUnit.centimeters.parseHeight("5 ft 7 in") == nil, "centimeters rejec
 check(abs((LengthUnit.centimeters.parseHeight("165.1") ?? 0) - 65) < 1e-9, "parse 165.1 cm")
 check(LengthUnit.inches.parse("5 ft 7 in") == nil, "bust parse stays a single number")
 check(LengthUnit.heightNote(inches: 65) == "5 ft 5 in (165 cm)", "missing height note")
+let parts67 = HeightAdjust.parts(of: 67)
+check(parts67.feet == 5 && abs(parts67.inches - 7) < 1e-9, "67 is 5 ft 7 in")
+check(abs(HeightAdjust.parts(of: 67.5).inches - 7.5) < 1e-9, "67.5 keeps the half inch")
+check(abs(HeightAdjust.total(feet: 5, inches: 8) - 68) < 1e-9, "5 ft 8 in is 68")
+check(abs(HeightAdjust.total(feet: 7, inches: 11) - 90) < 1e-9, "7 ft 11 in clamps to 90")
+check(abs(HeightAdjust.total(feet: 2, inches: 0) - 36) < 1e-9, "2 ft clamps to 36")
+let inchRange = HeightAdjust.inchesRange(feet: 5, current: 7.5)
+check(inchRange.contains(7.5) && inchRange.upperBound >= 11, "inches stepper can show 7.5 and reach 11")
+check(HeightAdjust.inchesRange(feet: 7, current: 6).upperBound <= 6.01, "7 ft stops at 6 inches")
 
 // Resolver: measurements override, photo fills gaps
 var m = BodyMeasurements()
@@ -49,6 +58,16 @@ var levelsOK = true
 var prev = 0.0
 for key in ProportionKey.levels { if r.proportions[key] <= prev { levelsOK = false }; prev = r.proportions[key] }
 check(levelsOK, "levels in order")
+var shortBody = BodyMeasurements()
+shortBody.height = 60
+shortBody.bust = 36
+shortBody.waist = 28
+shortBody.fullHip = 40
+var tallBody = shortBody
+tallBody.height = 72
+let shortFigure = CroquisGeometry.make(proportions: ProportionResolver.resolve(measurements: shortBody, photo: nil).proportions, mode: .trueToBody, pose: .standing, view: .front)
+let tallFigure = CroquisGeometry.make(proportions: ProportionResolver.resolve(measurements: tallBody, photo: nil).proportions, mode: .trueToBody, pose: .standing, view: .front)
+check(shortFigure.bounds.width > tallFigure.bounds.width + 1, "a taller height narrows the same bust, waist and hip")
 
 // Geometry
 for mode in FigureMode.allCases {

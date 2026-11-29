@@ -28,7 +28,7 @@ Everything runs on the iPad. There are no accounts and no servers.
 Without Xcode you can still check the core code:
 
 ```sh
-./Scripts/check-logic.sh                 # 102 checks; compiles the Metal shaders on your GPU
+./Scripts/check-logic.sh                 # 110 checks; compiles the Metal shaders on your GPU
 CROQUIS_PREVIEW_DIR=~/Desktop ./Scripts/check-logic.sh   # also writes preview PNGs of the figures and brushes
 ```
 
@@ -39,7 +39,7 @@ SwiftBridging", by hiding the duplicate module map with a file overlay. It chang
 
 - **Measurements** – height, bust, underbust, waist, high hip, full hip, shoulder width, inseam,
   plus optional neck, nape-to-waist, arm, upper arm, thigh and calf. Inches by default with a cm
-  switch. Height in inches is feet and inches (`5 ft 7 in` or `5'7"`); other measurements are one
+  switch. Height in inches is feet and inches (`5 ft 7 in`), changed with + and −. Other measurements are one
   number. Fractions like `34 1/2` work. An average figure fills anything you leave empty. The
   measurements screen shows where each proportion came from. There is no photo upload.
 - **Croquis** – a vector figure drawn from your proportions:

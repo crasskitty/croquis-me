@@ -1,7 +1,7 @@
 import Foundation
 
 /// Lengths are stored in inches everywhere. The screen converts when the unit is centimeters.
-/// Height typed in inches is feet and inches; every other measurement is one number.
+/// Height in inches is feet and inches; every other measurement is one number.
 enum LengthUnit: String, CaseIterable, Codable, Identifiable {
     case inches
     case centimeters
@@ -162,11 +162,57 @@ enum LengthUnit: String, CaseIterable, Codable, Identifiable {
         return text
     }
 
+    static func feetPartLabel(_ feet: Int) -> String { "\(feet) ft" }
+
+    static func inchesPartLabel(_ inches: Double) -> String {
+        "\(trimmedDecimal(inches, digits: 2)) in"
+    }
+
     private static func trimmedDecimal(_ value: Double, digits: Int) -> String {
         var text = String(format: "%.\(digits)f", value)
         while text.contains(".") && (text.hasSuffix("0") || text.hasSuffix(".")) {
             text.removeLast()
         }
         return text
+    }
+}
+
+/// Feet and inches for the height steppers. Stored height stays in inches, inside the plausible range.
+enum HeightAdjust {
+    static var bounds: ClosedRange<Double> { BodyMeasurements.Field.height.plausibleInches }
+
+    /// 3...7 ft covers 36...90 inches. A 7 ft person can only have a few inches left.
+    static var feetRange: ClosedRange<Int> {
+        Int(bounds.lowerBound / 12)...Int(bounds.upperBound / 12)
+    }
+
+    static func normalized(_ total: Double) -> Double {
+        let clamped = min(max(total, bounds.lowerBound), bounds.upperBound)
+        return (clamped * 100).rounded() / 100
+    }
+
+    static func parts(of total: Double) -> (feet: Int, inches: Double) {
+        let clamped = normalized(total)
+        var feet = Int(floor(clamped / 12))
+        var inches = ((clamped - Double(feet) * 12) * 100).rounded() / 100
+        if inches >= 12 {
+            feet += 1
+            inches -= 12
+        }
+        return (feet, inches)
+    }
+
+    static func total(feet: Int, inches: Double) -> Double {
+        normalized(Double(feet) * 12 + inches)
+    }
+
+    /// Stepper range for the inch part. Always contains `current`, and never offers a total past `bounds`.
+    static func inchesRange(feet: Int, current: Double) -> ClosedRange<Double> {
+        let room = bounds.upperBound - Double(feet) * 12
+        let floor = max(0, bounds.lowerBound - Double(feet) * 12)
+        let cap = min(11, max(0, room))
+        let lower = min(floor, current)
+        let upper = max(cap, current)
+        return min(lower, upper)...max(lower, upper)
     }
 }

@@ -1,7 +1,7 @@
 import Foundation
 
 /// AUTOMATIC1111 or Forge WebUI started with --api. Uses /sdapi/v1/img2img with ControlNet OpenPose.
-/// The init image is the croquis silhouette, or the photo when the person chose to send it.
+/// The init image is the croquis silhouette. The person's photo is never sent.
 struct Automatic1111Generator: CroquisImageGenerator {
     var baseURL: URL
     var authorization: String?
@@ -13,12 +13,12 @@ struct Automatic1111Generator: CroquisImageGenerator {
 
     func body(for request: CroquisGenerationRequest) -> [String: Any] {
         let pose = request.poseMapPNG.base64EncodedString()
-        let initImage = (request.photoJPEG ?? request.silhouettePNG).base64EncodedString()
+        let initImage = request.silhouettePNG.base64EncodedString()
         var body: [String: Any] = [
             "prompt": request.prompt,
             "negative_prompt": request.negativePrompt,
             "init_images": [initImage],
-            "denoising_strength": request.photoJPEG == nil ? 0.88 : 0.62,
+            "denoising_strength": 0.88,
             "width": request.width,
             "height": request.height,
             "steps": request.steps,

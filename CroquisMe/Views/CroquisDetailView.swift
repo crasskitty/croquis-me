@@ -56,7 +56,7 @@ struct CroquisDetailView: View {
                             Label(missingHeightNote, systemImage: "info.circle")
                                 .font(.caption).foregroundStyle(Studio.inkSecondary)
                         }
-                        Button("Photo and measurements", systemImage: "ruler") { showInputs = true }
+                        Button("Measurements", systemImage: "ruler") { showInputs = true }
                             .buttonStyle(MadderButtonStyle())
                         figureControls
                     }

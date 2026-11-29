@@ -1,15 +1,10 @@
-import PhotosUI
 import SwiftUI
 
-/// Photo, measurements, or both. Measurements override what the photo estimated; the photo fills the gaps.
+/// Measurements for one croquis. The figure is built from what is typed here.
 struct BodyInputView: View {
     @Bindable var croquis: Croquis
     @Environment(\.dismiss) private var dismiss
     @AppStorage(UnitPreference.key) private var unitRaw = LengthUnit.inches.rawValue
-    @State private var photoItem: PhotosPickerItem?
-    @State private var showCamera = false
-    @State private var detecting = false
-    @State private var photoError: String?
     @State private var texts: [BodyMeasurements.Field: String] = [:]
     @State private var showExtras = false
 
@@ -37,94 +32,18 @@ struct BodyInputView: View {
                 }
                 .frame(width: geo.size.width, height: geo.size.height, alignment: .top)
             }
-            .navigationTitle("Photo and measurements")
+            .navigationTitle("Measurements")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .confirmationAction) { Button("Done") { commitAll(); dismiss() } }
             }
             .onAppear(perform: loadTexts)
             .onChange(of: unitRaw) { _, _ in loadTexts() }
-            .onChange(of: photoItem) { _, item in
-                guard let item else { return }
-                Task {
-                    if let data = try? await item.loadTransferable(type: ImportedPhoto.self)?.data, let image = UIImage(data: data) {
-                        await process(image)
-                    }
-                }
-            }
-            .fullScreenCover(isPresented: $showCamera) {
-                CameraPicker { image in Task { await process(image) } }.ignoresSafeArea()
-            }
-        }
-    }
-
-    // MARK: Photo
-
-    private var photoSection: some View {
-        Section {
-            if let data = croquis.photoJPEG, let image = UIImage(data: data) {
-                HStack(alignment: .top, spacing: 16) {
-                    ZStack {
-                        Image(uiImage: image).resizable().scaledToFit()
-                        if let landmarks = croquis.landmarks { LandmarkOverlay(landmarks: landmarks) }
-                    }
-                    .frame(height: 260)
-                    VStack(alignment: .leading, spacing: 8) {
-                        if let estimate = croquis.photoEstimate {
-                            Text("Found your shoulders, hips, knees and ankles.").font(.subheadline)
-                            ForEach(estimate.notes, id: \.self) { Text($0).font(.caption).foregroundStyle(Studio.inkSecondary) }
-                        } else if croquis.landmarks != nil {
-                            Text("The photo was read, but not enough of your body was found.").font(.subheadline)
-                        }
-                        Button("Remove photo", role: .destructive) {
-                            croquis.photoJPEG = nil
-                            croquis.landmarks = nil
-                        }
-                    }
-                }
-            }
-            // A Form row activates every button in it. Borderless keeps Choose photo and Take photo separate.
-            HStack {
-                PhotosPicker(selection: $photoItem, matching: .images) {
-                    Label("Choose photo", systemImage: "photo.on.rectangle")
-                }
-                .buttonStyle(.borderless)
-                if UIImagePickerController.isSourceTypeAvailable(.camera) {
-                    Button("Take photo", systemImage: "camera") { showCamera = true }
-                        .buttonStyle(.borderless)
-                }
-                if detecting { ProgressView().padding(.leading) }
-            }
-            if let photoError { Text(photoError).font(.caption).foregroundStyle(Studio.madder) }
-        } header: {
-            Text("Photo")
-        } footer: {
-            Text("Stand facing the camera, whole body in frame from head to feet, arms a little away from your sides, in fitted clothes or underwear. The photo is read on this iPad with Apple Vision and never leaves it unless you turn on AI rendering and choose to send it.")
-        }
-    }
-
-    @MainActor
-    private func process(_ image: UIImage) async {
-        detecting = true
-        photoError = nil
-        defer { detecting = false }
-        guard let jpeg = ImageTools.uprightJPEG(from: image), let upright = UIImage(data: jpeg)?.cgImage else {
-            photoError = "That photo could not be opened."
-            return
-        }
-        do {
-            let landmarks = try await Task.detached(priority: .userInitiated) { try PoseDetector.detect(in: upright) }.value
-            croquis.photoJPEG = jpeg
-            croquis.landmarks = landmarks
-            if PhotoEstimate(landmarks: landmarks) == nil { photoError = "Your full body was not found. Try a photo with your head and feet in frame." }
-        } catch {
-            photoError = error.localizedDescription
         }
     }
 
     private var measurementForm: some View {
         Form {
-            photoSection
             measurementSection
             sourcesSection
         }
@@ -153,12 +72,11 @@ struct BodyInputView: View {
         } header: {
             Text("Measurements")
         } footer: {
-            Text("Anything you type wins over the photo. Leave a field empty to use the photo's estimate, shown in grey.")
+            Text("Leave a field empty to use the average figure for that proportion.")
         }
     }
 
     private func fieldRow(_ field: BodyMeasurements.Field) -> some View {
-        let estimate = photoEstimate(for: field)
         let heightInFeet = field == .height && unit == .inches
         return VStack(alignment: .leading, spacing: 2) {
             HStack(alignment: .firstTextBaseline, spacing: 8) {
@@ -167,7 +85,7 @@ struct BodyInputView: View {
                     .minimumScaleFactor(0.85)
                     .layoutPriority(1)
                 Spacer(minLength: 12)
-                TextField(placeholder(for: field, estimate: estimate), text: binding(for: field))
+                TextField("", text: binding(for: field))
                     .keyboardType(heightInFeet ? .default : .decimalPad)
                     .textInputAutocapitalization(.never)
                     .autocorrectionDisabled()
@@ -186,14 +104,6 @@ struct BodyInputView: View {
         }
     }
 
-    /// The unit is the suffix, so an empty field is blank and an estimate is the number only.
-    /// Height in inches already includes its unit (`5 ft 7 in`), and has no suffix.
-    private func placeholder(for field: BodyMeasurements.Field, estimate: Double?) -> String {
-        guard let estimate else { return "" }
-        if field == .height, unit == .inches { return LengthUnit.feetAndInches(fromInches: estimate) }
-        return unit.number(fromInches: estimate)
-    }
-
     private func helpText(_ field: BodyMeasurements.Field) -> String {
         if field == .height, unit == .inches {
             return "\(field.help) Feet and inches, such as 5 ft 7 in or 5'7\"."
@@ -203,11 +113,6 @@ struct BodyInputView: View {
 
     private func binding(for field: BodyMeasurements.Field) -> Binding<String> {
         Binding(get: { texts[field] ?? "" }, set: { texts[field] = $0; commit(field) })
-    }
-
-    private func photoEstimate(for field: BodyMeasurements.Field) -> Double? {
-        guard let estimate = croquis.photoEstimate else { return nil }
-        return estimate.estimatedMeasurements(heightInches: croquis.measurements.height ?? ProportionResolver.assumedHeightInches)[field]
     }
 
     private func parsedInches(_ field: BodyMeasurements.Field, _ text: String) -> Double? {
@@ -266,23 +171,5 @@ struct BodyInputView: View {
             Text("Figure is \(String(format: "%.1f", resolved.proportions.headsTall)) heads tall in true-to-body mode.")
                 .font(.caption).foregroundStyle(Studio.inkSecondary)
         }
-    }
-}
-
-/// Dots on the detected joints, so it is clear what Vision found.
-struct LandmarkOverlay: View {
-    var landmarks: PhotoLandmarks
-
-    var body: some View {
-        GeometryReader { geo in
-            let fitted = ImageTools.aspectFit(CGSize(width: landmarks.imageWidth, height: landmarks.imageHeight), in: CGRect(origin: .zero, size: geo.size))
-            ForEach(Array(landmarks.joints.keys.sorted()), id: \.self) { key in
-                if let point = landmarks.joints[key] {
-                    Circle().fill(Studio.madder).frame(width: 7, height: 7)
-                        .position(x: fitted.minX + point.x * fitted.width, y: fitted.minY + point.y * fitted.height)
-                }
-            }
-        }
-        .allowsHitTesting(false)
     }
 }

@@ -33,14 +33,10 @@
 		<key>NSAllowsLocalNetworking</key>
 		<true/>
 	</dict>
-	<key>NSCameraUsageDescription</key>
-	<string>Croquis Me uses the camera so you can take a full-length photo to shape your croquis. The photo stays on this iPad.</string>
 	<key>NSLocalNetworkUsageDescription</key>
 	<string>Croquis Me connects to your own ComfyUI or Stable Diffusion computer on your network, only if you turn on AI rendering.</string>
 	<key>NSPhotoLibraryAddUsageDescription</key>
 	<string>Croquis Me can save exported drawings to your photo library when you choose Save Image.</string>
-	<key>NSPhotoLibraryUsageDescription</key>
-	<string>Croquis Me uses your photo library so you can pick a full-length photo to shape your croquis. The photo stays on this iPad.</string>
 	<key>UIApplicationSceneManifest</key>
 	<dict>
 		<key>UIApplicationSupportsMultipleScenes</key>

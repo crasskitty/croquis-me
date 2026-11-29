@@ -9,7 +9,6 @@ struct GenerateSheet: View {
     @State private var coverage: FigureCoverage = .bodysuit
     @State private var extra = ""
     @State private var views: Set<FigureView> = [.front, .back]
-    @State private var includePhoto = false
     @State private var seed = Int.random(in: 1...999_999)
     @State private var running = false
     @State private var results: [FigureView: Data] = [:]
@@ -39,13 +38,6 @@ struct GenerateSheet: View {
                         Picker("Figure", selection: $coverage) { ForEach(FigureCoverage.allCases) { Text($0.label).tag($0) } }
                         TextField("Extra prompt (optional)", text: $extra)
                         Stepper("Seed \(seed)", value: $seed, in: 1...999_999)
-                    }
-                    if croquis.photoJPEG != nil && settings.sendPhoto {
-                        Section {
-                            Toggle("Include my photo this time", isOn: $includePhoto)
-                        } footer: {
-                            Text("Your photo will go to the service named above.")
-                        }
                     }
                     Section {
                         Button(running ? "Generating…" : "Generate") { Task { await generate() } }
@@ -111,8 +103,7 @@ struct GenerateSheet: View {
                     seed: seed, width: settings.width, height: settings.height, steps: settings.steps, guidance: settings.guidance,
                     poseMapPNG: BitmapExport.poseMapPNG(figure, size: size) ?? Data(),
                     silhouettePNG: BitmapExport.silhouettePNG(figure, size: size) ?? Data(),
-                    openPoseJSON: (try? JSONSerialization.data(withJSONObject: PoseMapRenderer.openPoseJSON(figure, size: size))) ?? Data(),
-                    photoJPEG: (includePhoto && settings.sendPhoto && view == .front) ? croquis.photoJPEG : nil)
+                    openPoseJSON: (try? JSONSerialization.data(withJSONObject: PoseMapRenderer.openPoseJSON(figure, size: size))) ?? Data())
                 let result = try await generator.generate(request)
                 results[view] = result.imageData
             }

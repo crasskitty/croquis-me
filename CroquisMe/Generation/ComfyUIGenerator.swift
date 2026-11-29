@@ -22,10 +22,6 @@ struct ComfyUIGenerator: CroquisImageGenerator {
     func generate(_ request: CroquisGenerationRequest) async throws -> CroquisGenerationResult {
         let poseName = try await upload(request.poseMapPNG, filename: "croquis_pose_\(UUID().uuidString.prefix(8)).png", mime: "image/png")
         let silhouetteName = try await upload(request.silhouettePNG, filename: "croquis_silhouette_\(UUID().uuidString.prefix(8)).png", mime: "image/png")
-        var photoName = silhouetteName
-        if let photo = request.photoJPEG {
-            photoName = try await upload(photo, filename: "croquis_photo_\(UUID().uuidString.prefix(8)).jpg", mime: "image/jpeg")
-        }
 
         let template = try workflowTemplate()
         let workflow = try Self.fill(template: template, values: [
@@ -33,7 +29,7 @@ struct ComfyUIGenerator: CroquisImageGenerator {
             "NEGATIVE": request.negativePrompt,
             "POSE_IMAGE": poseName,
             "SILHOUETTE_IMAGE": silhouetteName,
-            "PHOTO_IMAGE": photoName,
+            "PHOTO_IMAGE": silhouetteName,
             "SEED": request.seed,
             "WIDTH": request.width,
             "HEIGHT": request.height,

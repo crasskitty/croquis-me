@@ -53,7 +53,7 @@ struct RootView: View {
                     ContentUnavailableView {
                         Label("No croquis yet", systemImage: "figure.stand")
                     } description: {
-                        Text("Make a figure from a photo of yourself, your measurements, or both. Everything stays on this iPad.")
+                        Text("Make a figure from your measurements. Everything stays on this iPad.")
                     } actions: {
                         Button("Make my croquis") { promptCreate() }.buttonStyle(.borderedProminent)
                     }

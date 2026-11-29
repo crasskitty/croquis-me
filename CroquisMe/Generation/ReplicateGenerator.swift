@@ -25,7 +25,6 @@ struct ReplicateGenerator: CroquisImageGenerator {
             "disable_safety_checker": true
         ]
         input[imageKey.isEmpty ? "image" : imageKey] = HTTP.dataURI(request.poseMapPNG, mime: "image/png")
-        if let photo = request.photoJPEG { input["init_image"] = HTTP.dataURI(photo, mime: "image/jpeg") }
         if let data = extraInputJSON.data(using: .utf8),
            let extra = try? JSONSerialization.jsonObject(with: data) as? [String: Any] {
             for (key, value) in extra { input[key] = value }

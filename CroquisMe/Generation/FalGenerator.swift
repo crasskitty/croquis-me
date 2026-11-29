@@ -12,12 +12,11 @@ struct FalGenerator: CroquisImageGenerator {
     func endpoint(for request: CroquisGenerationRequest) -> URL {
         var path = model.trimmingCharacters(in: CharacterSet(charactersIn: "/ "))
         if path.isEmpty { path = "fal-ai/sdxl-controlnet-union" }
-        if request.photoJPEG != nil, path == "fal-ai/sdxl-controlnet-union" { path += "/image-to-image" }
         return URL(string: "https://fal.run/\(path)")!
     }
 
     func body(for request: CroquisGenerationRequest) -> [String: Any] {
-        var body: [String: Any] = [
+        let body: [String: Any] = [
             "prompt": request.prompt,
             "negative_prompt": request.negativePrompt,
             "image_size": ["width": request.width, "height": request.height],
@@ -32,10 +31,6 @@ struct FalGenerator: CroquisImageGenerator {
             "openpose_preprocess": false,
             "controlnet_conditioning_scale": 0.9
         ]
-        if let photo = request.photoJPEG {
-            body["image_url"] = HTTP.dataURI(photo, mime: "image/jpeg")
-            body["strength"] = 0.7
-        }
         return body
     }
 

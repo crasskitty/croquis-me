@@ -194,7 +194,7 @@ struct StudioView: View {
             }
             .accessibilityLabel("Mirror")
             Button("Layers", systemImage: "square.3.layers.3d") { showLayers = true }
-                .popover(isPresented: $showLayers) { LayersPanel(controller: controller, hasAIImage: croquis?.aiImage(controller.view) != nil) }
+                .popover(isPresented: $showLayers) { LayersPanel(controller: controller) }
             Button {
                 showColor = true
             } label: {
@@ -224,9 +224,9 @@ struct StudioView: View {
     // MARK: - Setup and saving
 
     private func setUp() {
-        controller.referenceProvider = { view, useAI in
+        controller.referenceProvider = { view in
             guard let croquis else { return nil }
-            return ImageTools.referenceImage(croquis: croquis, view: view, useAI: useAI)
+            return ImageTools.referenceImage(croquis: croquis, view: view)
         }
         controller.colorUsed = { color in palettes.use(color) }
         controller.refreshReference()

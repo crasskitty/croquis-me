@@ -9,9 +9,9 @@ Everything runs on the iPad. There are no accounts and no servers.
 
 > **Build status (v1):** this Mac has no Xcode (macOS 14.6 tops out at Xcode 16.2), so the iPad app
 > has **not been compiled or run in a simulator yet**. The non-UI code (figure maths, photo
-> estimate, brush engine, Procreate brush import, ZIP, layer document, AI request building) **was
+> estimate, brush engine, Procreate brush import, ZIP, layer document) **was
 > compiled and tested on this Mac** with the Command Line Tools: `Scripts/check-logic.sh` passes
-> 66 of 66 checks, including compiling `Shaders.metal` and drawing real strokes on the Mac's GPU.
+> 102 of 102 checks, including compiling `Shaders.metal` and drawing real strokes on the Mac's GPU.
 > The SwiftUI screens, Vision and camera code need Xcode to check. Expect a few small compile
 > fixes the first time you build.
 
@@ -28,7 +28,7 @@ Everything runs on the iPad. There are no accounts and no servers.
 Without Xcode you can still check the core code:
 
 ```sh
-./Scripts/check-logic.sh                 # 84 checks; compiles the Metal shaders on your GPU
+./Scripts/check-logic.sh                 # 102 checks; compiles the Metal shaders on your GPU
 CROQUIS_PREVIEW_DIR=~/Desktop ./Scripts/check-logic.sh   # also writes preview PNGs of the figures and brushes
 ```
 
@@ -86,66 +86,34 @@ SwiftBridging", by hiding the duplicate module map with a file overlay. It chang
   "Fit" to reset. Finger drawing is off by default (Pencil draws, fingers move the canvas).
 - Undo/redo per view (40 steps), autosave every couple of seconds.
 
-## AI rendering (optional, off by default)
-
-Croquis Me can turn your croquis into a rendered fashion illustration using **open-source image
-models you choose**. It is **off** until you switch it on in Settings, and the app shows exactly
-where your data will go before you generate. The vector croquis works fully without it. A
-generated image can be used as the croquis underlay in the Studio.
-
-What gets sent: a **pose map** (coloured stick figure), a silhouette, and the prompt. Your photo
-is never sent.
-
-Backends (`CroquisImageGenerator` protocol in `CroquisMe/Generation`):
-
-| Backend | Where it runs | Notes |
-| --- | --- | --- |
-| **ComfyUI** | Your own computer | Uses `Examples/comfyui_croquis_workflow_api.json` (SDXL + OpenPose ControlNet) or your own workflow with `{{POSITIVE}}`, `{{NEGATIVE}}`, `{{POSE_IMAGE}}`, `{{SEED}}`, `{{WIDTH}}`, `{{HEIGHT}}`, `{{STEPS}}`, `{{CFG}}` placeholders. Start ComfyUI with `--listen` so the iPad can reach it. |
-| **Automatic1111 / Forge** | Your own computer | `/sdapi/v1/img2img` with the ControlNet extension (OpenPose). Start with `--api --listen`. |
-| **Fal** | Fal's cloud | `fal-ai/sdxl-controlnet-union`, safety checker off. Paste your Fal key in Settings. |
-| **Replicate** | Replicate's cloud | Any SDXL ControlNet model version you choose; safety checker off where the model allows it. |
-| **Core ML (on device)** | — | Stub only; planned. |
-
-API keys are stored in the iPad **Keychain**, never in the project or in backups in plain text.
-Local servers use your network only (`NSAllowsLocalNetworking`); the first time, iPadOS asks for
-local-network permission.
-
-Settings → **Test connection** checks ComfyUI or A1111 before you generate. Prompts always describe
-an adult; you can choose bodysuit, underwear or unclothed coverage for figure drawing.
-
 ## Privacy
 
 - Measurements and drawings stay on the iPad (SwiftData, Application Support).
 - No accounts, analytics, ads or tracking. `PrivacyInfo.xcprivacy` declares only UserDefaults use.
-- Nothing leaves the iPad unless you turn on AI rendering **and** press Generate; then only the
-  pose map, silhouette and prompt go to the server you set up. Your photo is not uploaded.
+- Nothing leaves the iPad. The croquis is drawn on the device from your measurements.
 
 ## What's stubbed in v1
 
 - **Wet mix** (a brush picking up the colour under each stamp): the setting is stored, but not painted yet. The smudge tool is separate and does work.
 - **Photoshop `.abr` brushes**: shows "not supported yet".
 - **PSD export**: menu item shown as "coming later".
-- **Core ML on-device AI**: stub with notes.
 - Known rough edges: undoing a layer delete after switching between front and back brings the layer
-  back blank; end taper is applied when you lift the pencil (the end of the line redraws); an AI
-  image can sit slightly off the vector figure if the model changes the framing; the walking pose
-  has a small corner at one hip.
+  back blank; end taper is applied when you lift the pencil (the end of the line redraws); the
+  walking pose has a small corner at one hip.
 
 ## Project layout
 
 ```
 CroquisMe/
   Logic/       measurements, units, proportions, photo estimate, croquis geometry
-  Rendering/   drawing the croquis, pose maps, PNG export helpers
+  Rendering/   drawing the croquis, PNG export helpers
   Vision/      body pose + person outline from a photo
-  Generation/  AI backends, prompt builder, Keychain
   Engine/      Metal brush engine, shaders, brushes, Procreate import, layers, colors, ZIP, undo
   Studio/      drawing screen, canvas view, brush/color/layer panels
-  Views/       croquis list, body input, settings, AI sheet
+  Views/       croquis list, body input, settings
   Support/     image tools, PDF/PNG export, share sheet
 CroquisMeTests/  XCTest (same checks as the script, plus a Metal test)
 Scripts/         check-logic.sh – compile and test the core code without Xcode
-Examples/        ComfyUI workflow
 ```
 
 See `ROADMAP.md` for what's next and `APP_STORE_LISTING.md` for a draft listing.

@@ -35,7 +35,6 @@ struct LayerStack: Codable, Equatable {
     var activeLayerID: UUID?
     var showReference = true
     var referenceOpacity: Double = 0.85
-    var referenceUsesAI = false
 
     static func starter() -> LayerStack {
         let sketch = LayerInfo(name: "Sketch")

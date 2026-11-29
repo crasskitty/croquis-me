@@ -28,13 +28,6 @@
 	<true/>
 	<key>LSSupportsOpeningDocumentsInPlace</key>
 	<false/>
-	<key>NSAppTransportSecurity</key>
-	<dict>
-		<key>NSAllowsLocalNetworking</key>
-		<true/>
-	</dict>
-	<key>NSLocalNetworkUsageDescription</key>
-	<string>Croquis Me connects to your own ComfyUI or Stable Diffusion computer on your network, only if you turn on AI rendering.</string>
 	<key>NSPhotoLibraryAddUsageDescription</key>
 	<string>Croquis Me can save exported drawings to your photo library when you choose Save Image.</string>
 	<key>UIApplicationSceneManifest</key>

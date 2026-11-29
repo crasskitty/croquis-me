@@ -48,8 +48,8 @@ final class StudioController: ObservableObject {
     private var strokeSeed: UInt64 = 1
     static let undoLimit = 40
 
-    /// Draws the croquis reference for a view: (view, use AI image) -> picture at canvas size.
-    var referenceProvider: ((FigureView, Bool) -> CGImage?)?
+    /// Draws the measurement croquis for a view, at canvas size.
+    var referenceProvider: ((FigureView) -> CGImage?)?
     /// Asks the canvas view to redraw.
     var requestDisplay: (() -> Void)?
 
@@ -98,7 +98,7 @@ final class StudioController: ObservableObject {
     }
 
     func refreshReference() {
-        canvas?.setReference(referenceProvider?(view, stack.referenceUsesAI))
+        canvas?.setReference(referenceProvider?(view))
         requestDisplay?()
     }
 
@@ -335,10 +335,9 @@ final class StudioController: ObservableObject {
         requestDisplay?()
     }
 
-    func setReference(show: Bool? = nil, opacity: Double? = nil, useAI: Bool? = nil) {
+    func setReference(show: Bool? = nil, opacity: Double? = nil) {
         if let show { stack.showReference = show }
         if let opacity { stack.referenceOpacity = opacity }
-        if let useAI { stack.referenceUsesAI = useAI; refreshReference() }
         hasUnsavedChanges = true
         requestDisplay?()
     }

@@ -74,15 +74,15 @@ struct BodyInputView: View {
                     }
                 }
             }
-            HStack {
-                PhotosPicker(selection: $photoItem, matching: .images) {
-                    Label("Choose photo", systemImage: "photo.on.rectangle")
-                }
-                if UIImagePickerController.isSourceTypeAvailable(.camera) {
-                    Button("Take photo", systemImage: "camera") { showCamera = true }
-                }
-                if detecting { ProgressView().padding(.leading) }
+            // Own rows on purpose. A Form row runs every button inside it, so sharing
+            // an HStack made "Choose photo" also present the camera on top of the library.
+            PhotosPicker(selection: $photoItem, matching: .images) {
+                Label("Choose photo", systemImage: "photo.on.rectangle")
             }
+            if UIImagePickerController.isSourceTypeAvailable(.camera) {
+                Button("Take photo", systemImage: "camera") { showCamera = true }
+            }
+            if detecting { ProgressView() }
             if let photoError { Text(photoError).font(.caption).foregroundStyle(Studio.madder) }
         } header: {
             Text("Photo")

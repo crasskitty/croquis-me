@@ -13,7 +13,7 @@
 - **Photoshop `.abr` import**: sampled-tip brushes from ABR v6+ (`samp` block).
 - **PSD export** with layers and blend modes (and PSD import of simple files).
 - More Procreate settings: dual brush, colour dynamics, wet edges, glaze/wet-mix modes.
-- Selection, transform, fill, symmetry (handy for front/back and mirrored designs), smudge tool.
+- Selection and transform (move, scale, and rotate a region of a layer). Fill, mirror, and smudge are in the studio.
 - Brush studio with a live preview pad; brush folders.
 - Larger canvases and tiling for print resolution.
 

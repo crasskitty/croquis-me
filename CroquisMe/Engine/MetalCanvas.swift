@@ -174,6 +174,50 @@ final class MetalCanvas {
         }
     }
 
+    /// The whole layer, tightly packed, after the GPU has finished. Used by fill and smudge.
+    func readLayer(_ id: UUID) -> [UInt8]? {
+        guard let texture = layers[id] else { return nil }
+        finish()
+        return [UInt8](read(texture, MTLRegionMake2D(0, 0, width, height)))
+    }
+
+    /// Writes a sub-rectangle of a full-frame buffer. `pixels` is `width * height * 4` bytes, row stride `width * 4`.
+    func writeLayer(_ id: UUID, pixels: [UInt8], region: MTLRegion) {
+        guard let texture = layers[id], region.size.width > 0, region.size.height > 0, pixels.count >= width * height * 4 else { return }
+        finish()
+        pixels.withUnsafeBytes { raw in
+            guard let base = raw.baseAddress else { return }
+            let offset = (region.origin.y * width + region.origin.x) * 4
+            texture.replace(region: region, mipmapLevel: 0, withBytes: base.advanced(by: offset), bytesPerRow: width * 4)
+        }
+    }
+
+    func pixelRegion(_ rect: CGRect) -> MTLRegion { clampedRegion(rect) }
+
+    /// Undo patch for a CPU edit. `before` and `after` are full-frame buffers.
+    func patch(layer id: UUID, before: [UInt8], after: [UInt8], region: MTLRegion) -> PixelPatch? {
+        guard region.size.width > 0, region.size.height > 0 else { return nil }
+        guard before.count >= width * height * 4, after.count >= width * height * 4 else { return nil }
+        return PixelPatch(layerID: id, region: region, before: pack(before, region), after: pack(after, region))
+    }
+
+    private func pack(_ pixels: [UInt8], _ region: MTLRegion) -> Data {
+        let rowBytes = region.size.width * 4
+        var data = Data(count: rowBytes * region.size.height)
+        data.withUnsafeMutableBytes { raw in
+            guard let destination = raw.baseAddress else { return }
+            for row in 0..<region.size.height {
+                let source = ((region.origin.y + row) * width + region.origin.x) * 4
+                pixels.withUnsafeBytes { src in
+                    if let base = src.baseAddress {
+                        destination.advanced(by: row * rowBytes).copyMemory(from: base.advanced(by: source), byteCount: rowBytes)
+                    }
+                }
+            }
+        }
+        return data
+    }
+
     // MARK: - Reference croquis
 
     func setReference(_ image: CGImage?) {

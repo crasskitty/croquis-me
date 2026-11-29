@@ -11,6 +11,7 @@ struct StampInstance {
     float angle;
     float opacity;
     float aspect;
+    float flip; // 0 none, 1 mirror the tip left-right, 2 mirror it top-bottom
 };
 
 struct StampUniforms {
@@ -37,10 +38,13 @@ vertex StampOut stampVertex(uint vid [[vertex_id]],
     const float2 corners[4] = { float2(-0.5, -0.5), float2(0.5, -0.5), float2(-0.5, 0.5), float2(0.5, 0.5) };
     StampInstance s = stamps[iid];
     float2 c = corners[vid];
-    float2 scaled = float2(c.x * s.size, c.y * s.size * s.aspect);
+    // Flip the tip in its own frame, before rotation. UV stays tied to the corner, so the texture mirrors.
+    float2 local = float2(c.x * s.size, c.y * s.size * s.aspect);
+    if (s.flip > 0.5 && s.flip < 1.5) local.x = -local.x;
+    else if (s.flip > 1.5) local.y = -local.y;
     float ca = cos(s.angle);
     float sa = sin(s.angle);
-    float2 p = s.position + float2(scaled.x * ca - scaled.y * sa, scaled.x * sa + scaled.y * ca);
+    float2 p = s.position + float2(local.x * ca - local.y * sa, local.x * sa + local.y * ca);
     StampOut out;
     out.position = float4(p.x / u.canvasSize.x * 2.0 - 1.0, 1.0 - p.y / u.canvasSize.y * 2.0, 0.0, 1.0);
     out.uv = c + 0.5;

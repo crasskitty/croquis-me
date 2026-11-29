@@ -10,6 +10,9 @@ final class CanvasMTKView: MTKView, UIGestureRecognizerDelegate {
     private(set) var canvasTransform: CGAffineTransform = .identity
     private var hasFitted = false
     private var drawingTouch: UITouch?
+    private var mirrorTouch: UITouch?
+    private var mirrorHandle: MirrorHandle?
+    fileprivate let mirrorGuide = MirrorGuideView()
 
     init(controller: StudioController) {
         self.controller = controller
@@ -23,6 +26,13 @@ final class CanvasMTKView: MTKView, UIGestureRecognizerDelegate {
         backgroundColor = UIColor(white: 0.86, alpha: 1)
         controller.attach(drawablePixelFormat: colorPixelFormat, device: device)
         controller.requestDisplay = { [weak self] in self?.setNeedsDisplay() }
+        mirrorGuide.canvasView = self
+        mirrorGuide.isUserInteractionEnabled = false
+        mirrorGuide.backgroundColor = .clear
+        mirrorGuide.isOpaque = false
+        mirrorGuide.frame = bounds
+        mirrorGuide.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+        addSubview(mirrorGuide)
         installGestures()
     }
 
@@ -55,6 +65,7 @@ final class CanvasMTKView: MTKView, UIGestureRecognizerDelegate {
         controller.renderComposite()
         let pixels = canvasTransform.concatenating(CGAffineTransform(scaleX: contentScaleFactor, y: contentScaleFactor))
         canvas.present(to: pass, drawable: drawable, drawableSize: drawableSize, transform: pixels)
+        mirrorGuide.setNeedsDisplay()
     }
 
     private func sample(_ touch: UITouch) -> StrokeSample {
@@ -73,6 +84,11 @@ final class CanvasMTKView: MTKView, UIGestureRecognizerDelegate {
     }
 
     override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent?) {
+        if mirrorTouch == nil, drawingTouch == nil, let touch = touches.first, let handle = mirrorHandle(at: touch.location(in: self)) {
+            mirrorTouch = touch
+            mirrorHandle = handle
+            return
+        }
         guard drawingTouch == nil, let controller, let touch = touches.first(where: acceptsForDrawing) else { return }
         if controller.tool == .eyedropper {
             controller.pickColor(at: canvasPoint(touch.location(in: self)))
@@ -83,6 +99,11 @@ final class CanvasMTKView: MTKView, UIGestureRecognizerDelegate {
     }
 
     override func touchesMoved(_ touches: Set<UITouch>, with event: UIEvent?) {
+        if let touch = mirrorTouch, touches.contains(touch), let handle = mirrorHandle {
+            controller?.moveMirror(handle, to: canvasPoint(touch.location(in: self)))
+            mirrorGuide.setNeedsDisplay()
+            return
+        }
         guard let touch = drawingTouch, touches.contains(touch), let controller else { return }
         let coalesced = event?.coalescedTouches(for: touch) ?? [touch]
         let predicted = event?.predictedTouches(for: touch) ?? []
@@ -90,6 +111,11 @@ final class CanvasMTKView: MTKView, UIGestureRecognizerDelegate {
     }
 
     override func touchesEnded(_ touches: Set<UITouch>, with event: UIEvent?) {
+        if let touch = mirrorTouch, touches.contains(touch) {
+            mirrorTouch = nil
+            mirrorHandle = nil
+            return
+        }
         guard let touch = drawingTouch, touches.contains(touch), let controller else { return }
         if let coalesced = event?.coalescedTouches(for: touch), !coalesced.isEmpty { controller.continueStroke(coalesced.map(sample), predicted: []) }
         controller.endStroke()
@@ -97,9 +123,31 @@ final class CanvasMTKView: MTKView, UIGestureRecognizerDelegate {
     }
 
     override func touchesCancelled(_ touches: Set<UITouch>, with event: UIEvent?) {
+        if let touch = mirrorTouch, touches.contains(touch) {
+            mirrorTouch = nil
+            mirrorHandle = nil
+        }
         guard let touch = drawingTouch, touches.contains(touch) else { return }
         controller?.cancelStroke()
         drawingTouch = nil
+    }
+
+    /// The dashed line is grabbable, and the handle at its end is a larger target. A finger can move it even when finger drawing is off.
+    private func mirrorHandle(at viewPoint: CGPoint) -> MirrorHandle? {
+        guard let guide = controller?.mirror, guide.enabled else { return nil }
+        let scale = max(hypot(canvasTransform.a, canvasTransform.b), 0.0001)
+        let lineSlop = 8 / scale
+        let point = canvasPoint(viewPoint)
+        func nearHandle(_ handle: CGPoint) -> Bool {
+            let view = handle.applying(canvasTransform)
+            return hypot(view.x - viewPoint.x, view.y - viewPoint.y) <= 26
+        }
+        let nearVertical = guide.mirrorsVertically && (nearHandle(guide.verticalHandle) || abs(point.x - guide.verticalX) <= lineSlop)
+        let nearHorizontal = guide.mirrorsHorizontally && (nearHandle(guide.horizontalHandle) || abs(point.y - guide.horizontalY) <= lineSlop)
+        if nearVertical && nearHorizontal { return .both }
+        if nearVertical { return .vertical }
+        if nearHorizontal { return .horizontal }
+        return nil
     }
 
     // MARK: - Gestures
@@ -182,5 +230,55 @@ struct CanvasRepresentable: UIViewRepresentable {
             view.fitToScreen()
         }
         view.setNeedsDisplay()
+        view.mirrorGuide.setNeedsDisplay()
+    }
+}
+
+/// Dashed symmetry lines, drawn in the view above the Metal canvas so they follow zoom and pan.
+final class MirrorGuideView: UIView {
+    weak var canvasView: CanvasMTKView?
+
+    override func draw(_ rect: CGRect) {
+        guard let canvasView, let guide = canvasView.controller?.mirror, guide.enabled else { return }
+        let color = UIColor(named: "Madder") ?? UIColor(red: 0.612, green: 0.290, blue: 0.196, alpha: 1)
+        let width = CGFloat(StudioDocument.canvasWidth)
+        let height = CGFloat(StudioDocument.canvasHeight)
+        if guide.mirrorsVertically {
+            stroke(from: CGPoint(x: guide.verticalX, y: 0), to: CGPoint(x: guide.verticalX, y: height), in: canvasView, color: color)
+            knob(guide.verticalHandle, in: canvasView, color: color)
+        }
+        if guide.mirrorsHorizontally {
+            stroke(from: CGPoint(x: 0, y: guide.horizontalY), to: CGPoint(x: width, y: guide.horizontalY), in: canvasView, color: color)
+            knob(guide.horizontalHandle, in: canvasView, color: color)
+        }
+    }
+
+    private func viewPoint(_ canvasPoint: CGPoint, in canvasView: CanvasMTKView) -> CGPoint {
+        canvasPoint.applying(canvasView.canvasTransform)
+    }
+
+    private func stroke(from: CGPoint, to: CGPoint, in canvasView: CanvasMTKView, color: UIColor) {
+        let path = UIBezierPath()
+        path.move(to: viewPoint(from, in: canvasView))
+        path.addLine(to: viewPoint(to, in: canvasView))
+        path.lineCapStyle = .round
+        path.lineWidth = 3
+        UIColor.white.withAlphaComponent(0.9).setStroke()
+        path.stroke()
+        path.lineWidth = 1.25
+        path.setLineDash([7, 5], count: 2, phase: 0)
+        color.setStroke()
+        path.stroke()
+    }
+
+    private func knob(_ canvasPoint: CGPoint, in canvasView: CanvasMTKView, color: UIColor) {
+        let center = viewPoint(canvasPoint, in: canvasView)
+        let radius: CGFloat = 7
+        let dot = UIBezierPath(ovalIn: CGRect(x: center.x - radius, y: center.y - radius, width: radius * 2, height: radius * 2))
+        UIColor.white.setFill()
+        dot.fill()
+        color.setStroke()
+        dot.lineWidth = 2
+        dot.stroke()
     }
 }

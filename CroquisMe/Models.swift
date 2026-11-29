@@ -74,7 +74,7 @@ final class Croquis {
         let hasPhoto = landmarksJSON != nil
         let count = measurements.filledCount
         switch (hasPhoto, count) {
-        case (false, 0): return "Average figure. Add a photo or measurements."
+        case (false, 0): return "Average figure. Add your measurements."
         case (true, 0): return "From your photo"
         case (false, _): return "\(count) measurement\(count == 1 ? "" : "s")"
         case (true, _): return "Photo + \(count) measurement\(count == 1 ? "" : "s")"

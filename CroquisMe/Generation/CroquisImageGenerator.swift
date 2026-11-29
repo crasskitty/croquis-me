@@ -14,12 +14,10 @@ struct CroquisGenerationRequest {
     var guidance: Double
     /// OpenPose-style skeleton image, black background (PNG).
     var poseMapPNG: Data
-    /// Black figure on white (PNG). Used as the init image when no photo is sent.
+    /// Black figure on white (PNG). Used as the init image. The person's photo is never sent.
     var silhouettePNG: Data
     /// OpenPose keypoints JSON, for servers that take keypoints instead of an image.
     var openPoseJSON: Data
-    /// The person's photo, only when they chose to send it.
-    var photoJPEG: Data?
 }
 
 struct CroquisGenerationResult {
@@ -95,6 +93,7 @@ enum GeneratorBackend: String, Codable, CaseIterable, Identifiable {
 struct GeneratorSettings: Codable, Equatable {
     var enabled = false
     var backend: GeneratorBackend = .comfyUI
+    /// Older settings may still contain this. It is cleared on load, and the photo is never uploaded.
     var sendPhoto = false
     var subject = "adult woman"
     var comfyBaseURL = "http://127.0.0.1:8188"
@@ -116,7 +115,8 @@ struct GeneratorSettings: Codable, Equatable {
 
     static func load(from defaults: UserDefaults = .standard) -> GeneratorSettings {
         guard let data = defaults.data(forKey: defaultsKey),
-              let settings = try? JSONDecoder().decode(GeneratorSettings.self, from: data) else { return GeneratorSettings() }
+              var settings = try? JSONDecoder().decode(GeneratorSettings.self, from: data) else { return GeneratorSettings() }
+        settings.sendPhoto = false
         return settings
     }
 
@@ -124,13 +124,13 @@ struct GeneratorSettings: Codable, Equatable {
         if let data = try? JSONEncoder().encode(self) { defaults.set(data, forKey: Self.defaultsKey) }
     }
 
-    /// Where the photo and pose map go, in plain words, for the notice.
+    /// Where the pose map goes, in plain words, for the notice. The person's photo is not uploaded.
     var destinationNotice: String {
         switch backend {
         case .comfyUI: return Self.localNotice(base: comfyBaseURL, app: "ComfyUI")
         case .automatic1111: return Self.localNotice(base: a1111BaseURL, app: "AUTOMATIC1111 / Forge")
-        case .fal: return "Your pose map\(sendPhoto ? " and your photo" : "") will be uploaded to fal.ai, a hosted service, using your own API key. fal.ai's own terms and retention apply."
-        case .replicate: return "Your pose map\(sendPhoto ? " and your photo" : "") will be uploaded to Replicate, a hosted service, using your own API token. Replicate's own terms and retention apply."
+        case .fal: return "Your pose map and silhouette will be uploaded to fal.ai, a hosted service, using your own API key. fal.ai's own terms and retention apply. Your photo is not uploaded."
+        case .replicate: return "Your pose map and silhouette will be uploaded to Replicate, a hosted service, using your own API token. Replicate's own terms and retention apply. Your photo is not uploaded."
         case .coreML: return "Everything stays on this iPad."
         }
     }
@@ -150,9 +150,9 @@ struct GeneratorSettings: Codable, Equatable {
 
     static func localNotice(base: String, app: String) -> String {
         if isLocalHost(base) {
-            return "Your pose map and anything you choose to send go only to \(app) at \(base), on your own Mac or home network. Nothing goes to a company's servers."
+            return "Your pose map and silhouette go only to \(app) at \(base), on your own Mac or home network. Nothing goes to a company's servers, and your photo is not uploaded."
         }
-        return "\(base) does not look like your own Mac or home network. Your pose map and anything you choose to send will go to that server over the internet. Only use a server you control."
+        return "\(base) does not look like your own Mac or home network. Your pose map and silhouette will go to that server over the internet. Only use a server you control. Your photo is not uploaded."
     }
 }
 

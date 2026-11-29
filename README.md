@@ -1,9 +1,9 @@
 # Croquis Me
 
-An iPad app (SwiftUI, iPadOS 17+) that makes **your own fashion croquis**: take a full-length
-photo, type your measurements, or do both, and get a front **and** back figure that match your
-body. Then draw your designs on it with a real brush engine (Procreate brushes welcome) and export
-them. Built for planning rave apparel and accessories, but works for any sewing project.
+An iPad app (SwiftUI, iPadOS 17+) that makes **your own fashion croquis**: type your measurements
+and get a front **and** back figure that match your body. Then draw your designs on it with a real
+brush engine (Procreate brushes welcome) and export them. Built for planning rave apparel and
+accessories, but works for any sewing project.
 
 Everything runs on the iPad. There are no accounts and no servers.
 
@@ -28,7 +28,7 @@ Everything runs on the iPad. There are no accounts and no servers.
 Without Xcode you can still check the core code:
 
 ```sh
-./Scripts/check-logic.sh                 # 66 checks; compiles the Metal shaders on your GPU
+./Scripts/check-logic.sh                 # 84 checks; compiles the Metal shaders on your GPU
 CROQUIS_PREVIEW_DIR=~/Desktop ./Scripts/check-logic.sh   # also writes preview PNGs of the figures and brushes
 ```
 
@@ -37,14 +37,11 @@ SwiftBridging", by hiding the duplicate module map with a file overlay. It chang
 
 ## How it works
 
-- **Photo** – pick or take a full-length photo (fitted clothes, arms a little away from the body).
-  Apple's Vision finds 19 body joints and a person outline. From those it estimates where your
-  bust, waist, high hip, hip and crotch sit and how wide they are.
 - **Measurements** – height, bust, underbust, waist, high hip, full hip, shoulder width, inseam,
   plus optional neck, nape-to-waist, arm, upper arm, thigh and calf. Inches by default with a cm
-  switch. Fractions like `34 1/2` work. **Typed measurements always win over the photo**; the
-  photo fills the gaps; an average figure fills anything left. The Body screen shows where each
-  number came from.
+  switch. Height in inches is feet and inches (`5 ft 7 in` or `5'7"`); other measurements are one
+  number. Fractions like `34 1/2` work. An average figure fills anything you leave empty. The
+  measurements screen shows where each proportion came from. There is no photo upload.
 - **Croquis** – a vector figure drawn from your proportions:
   - **Fashion (9 heads)**: your widths and levels kept, legs lengthened the classic way.
   - **True to body**: your real proportions.
@@ -88,8 +85,8 @@ models you choose**. It is **off** until you switch it on in Settings, and the a
 where your data will go before you generate. The vector croquis works fully without it. A
 generated image can be used as the croquis underlay in the Studio.
 
-What gets sent: a **pose map** (coloured stick figure) and the prompt. Your **photo is never
-sent** unless you switch on "Include my photo" for that generation.
+What gets sent: a **pose map** (coloured stick figure), a silhouette, and the prompt. Your photo
+is never sent.
 
 Backends (`CroquisImageGenerator` protocol in `CroquisMe/Generation`):
 
@@ -110,10 +107,10 @@ an adult; you can choose bodysuit, underwear or unclothed coverage for figure dr
 
 ## Privacy
 
-- Photos, measurements and drawings stay on the iPad (SwiftData, Application Support).
+- Measurements and drawings stay on the iPad (SwiftData, Application Support).
 - No accounts, analytics, ads or tracking. `PrivacyInfo.xcprivacy` declares only UserDefaults use.
 - Nothing leaves the iPad unless you turn on AI rendering **and** press Generate; then only the
-  pose map and prompt (and your photo only if you tick that box) go to the server you set up.
+  pose map, silhouette and prompt go to the server you set up. Your photo is not uploaded.
 
 ## What's stubbed in v1
 

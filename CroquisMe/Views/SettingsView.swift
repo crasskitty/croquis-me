@@ -28,7 +28,7 @@ struct SettingsView: View {
                 } header: {
                     Text("AI croquis rendering (optional)")
                 } footer: {
-                    Text("Off by default. Your croquis always works without it. When on, the app can send a pose map of your figure (and your photo, only if you allow it) to an open-source image model you choose, to paint a polished fashion-illustration croquis.")
+                    Text("Off by default. Your croquis always works without it. When on, the app can send a pose map and a silhouette of your figure to an open-source image model you choose, to paint a polished fashion-illustration croquis. Your photo is not sent.")
                 }
 
                 if settings.enabled {
@@ -40,10 +40,9 @@ struct SettingsView: View {
                     }
                     backendSection
                     Section {
-                        Toggle("Send my photo too", isOn: $settings.sendPhoto)
                         TextField("Describe the figure (always adult)", text: $settings.subject)
                     } header: { Text("What is sent") } footer: {
-                        Text("Off: only a stick-figure pose map and a plain silhouette of your croquis are sent. On: your body photo is also sent, which helps likeness but means the photo leaves this iPad for the service above.")
+                        Text("A stick-figure pose map and a plain silhouette of your croquis are sent. Your photo stays on this iPad and is not uploaded.")
                     }
                     Section("Quality") {
                         Stepper("Steps: \(settings.steps)", value: $settings.steps, in: 8...80)
@@ -63,7 +62,7 @@ struct SettingsView: View {
                 Button("Turn on") { settings.enabled = true }
                 Button("Cancel", role: .cancel) {}
             } message: {
-                Text("Images are made by the service you choose below. With ComfyUI or AUTOMATIC1111 on your own Mac, nothing leaves your home network. With fal.ai or Replicate, your pose map (and your photo if you allow it) is uploaded to that company with your own key. Nothing is sent until you tap Generate.")
+                Text("Images are made by the service you choose below. With ComfyUI or AUTOMATIC1111 on your own Mac, nothing leaves your home network. With fal.ai or Replicate, your pose map and silhouette are uploaded to that company with your own key. Your photo is not uploaded. Nothing is sent until you tap Generate.")
             }
         }
     }

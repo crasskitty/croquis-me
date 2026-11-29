@@ -15,6 +15,33 @@ final class CroquisLogicTests: XCTestCase {
         XCTAssertEqual(LengthUnit.centimeters.fromInches(10), 25.4, accuracy: 1e-9)
         XCTAssertEqual(LengthUnit.inches.parse("34 1/2") ?? 0, 34.5, accuracy: 1e-9)
         XCTAssertEqual(LengthUnit.centimeters.parse("88,9") ?? 0, 35, accuracy: 1e-9)
+        XCTAssertEqual(LengthUnit.inches.format(inches: 34.5), "34.5 in")
+        XCTAssertEqual(LengthUnit.inches.formatHeight(inches: 65), "5 ft 5 in")
+        XCTAssertEqual(LengthUnit.inches.formatHeight(inches: 67), "5 ft 7 in")
+        XCTAssertEqual(LengthUnit.inches.parseHeight("5 ft 7 in") ?? 0, 67, accuracy: 1e-9)
+        XCTAssertEqual(LengthUnit.inches.parseHeight("5'7\"") ?? 0, 67, accuracy: 1e-9)
+        XCTAssertEqual(LengthUnit.inches.parseHeight("5′7″") ?? 0, 67, accuracy: 1e-9)
+        XCTAssertEqual(LengthUnit.inches.parseHeight("67 1/2") ?? 0, 67.5, accuracy: 1e-9)
+        XCTAssertEqual(LengthUnit.centimeters.formatHeight(inches: 65), "165.1 cm")
+        XCTAssertNil(LengthUnit.centimeters.parseHeight("5 ft 7 in"))
+        XCTAssertEqual(LengthUnit.centimeters.parseHeight("165.1") ?? 0, 65, accuracy: 1e-9)
+        XCTAssertNil(LengthUnit.inches.parse("5 ft 7 in"))
+        XCTAssertEqual(LengthUnit.heightNote(inches: 65), "5 ft 5 in (165 cm)")
+    }
+
+    func testHeightCaptionUsesFeet() {
+        let croquis = Croquis(name: "Ada")
+        var measurements = BodyMeasurements()
+        measurements.height = 65
+        measurements.bust = 36
+        croquis.measurements = measurements
+        let inches = ExportService.caption(for: croquis, view: .front, unit: .inches)
+        XCTAssertTrue(inches.contains("Height 5 ft 5 in"), inches)
+        XCTAssertTrue(inches.contains("Bust 36 in"), inches)
+        XCTAssertFalse(inches.contains("65 in"), inches)
+        let centimeters = ExportService.caption(for: croquis, view: .front, unit: .centimeters)
+        XCTAssertTrue(centimeters.contains("Height 165.1 cm"), centimeters)
+        XCTAssertFalse(centimeters.contains("ft"), centimeters)
     }
 
     func testMeasurementsOverridePhoto() {

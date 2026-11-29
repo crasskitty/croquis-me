@@ -16,15 +16,24 @@ struct RootView: View {
         NavigationSplitView {
             List(selection: $selection) {
                 ForEach(croquisList) { croquis in
-                    HStack(spacing: 12) {
+                    HStack(alignment: .top, spacing: 12) {
                         FigurePreview(figure: croquis.figure(.front), style: croquis.style)
                             .frame(width: 44, height: 70)
                         VStack(alignment: .leading, spacing: 2) {
-                            Text(croquis.name).font(Studio.serif(.headline)).lineLimit(1)
-                            Text(croquis.inputSummary).font(.caption).foregroundStyle(Studio.inkSecondary)
-                            Text("\(croquis.designs.count) design\(croquis.designs.count == 1 ? "" : "s")").font(.caption2).foregroundStyle(Studio.inkSecondary)
+                            Text(croquis.name)
+                                .font(Studio.serif(.headline))
+                                .foregroundStyle(Studio.ink)
+                                .studioFullText()
+                            Text(croquis.inputSummary)
+                                .font(.caption)
+                                .foregroundStyle(Studio.inkSecondary)
+                                .studioFullText()
+                            Text("\(croquis.designs.count) design\(croquis.designs.count == 1 ? "" : "s")")
+                                .font(.caption2)
+                                .foregroundStyle(Studio.inkSecondary)
+                                .studioFullText()
                         }
-                        Spacer(minLength: 8)
+                        .frame(maxWidth: .infinity, alignment: .leading)
                         Button("Rename", systemImage: "pencil") { promptRename(croquis) }
                             .buttonStyle(.borderless)
                             .font(.caption)
@@ -39,7 +48,7 @@ struct RootView: View {
                     for index in offsets { context.delete(croquisList[index]) }
                 }
             }
-            .navigationTitle(AppIdentity.displayName)
+            .studioReadableTitle(AppIdentity.displayName, prominent: true)
             .toolbar {
                 ToolbarItem(placement: .primaryAction) {
                     Button("New croquis", systemImage: "plus") { promptCreate() }
@@ -51,9 +60,14 @@ struct RootView: View {
             .overlay {
                 if croquisList.isEmpty {
                     ContentUnavailableView {
-                        Label("No croquis yet", systemImage: "figure.stand")
+                        Label {
+                            Text("No croquis yet").studioFullText()
+                        } icon: {
+                            Image(systemName: "figure.stand")
+                        }
                     } description: {
                         Text("Make a figure from your measurements. Everything stays on this iPad.")
+                            .studioFullText(alignment: .center)
                     } actions: {
                         Button("Make my croquis") { promptCreate() }.buttonStyle(.borderedProminent)
                     }
@@ -64,7 +78,15 @@ struct RootView: View {
                 NavigationStack { CroquisDetailView(croquis: croquis) }
                     .id(croquis.id)
             } else {
-                ContentUnavailableView("Pick a croquis", systemImage: "figure.stand", description: Text("Or make a new one with +."))
+                ContentUnavailableView {
+                    Label {
+                        Text("Pick a croquis").studioFullText()
+                    } icon: {
+                        Image(systemName: "figure.stand")
+                    }
+                } description: {
+                    Text("Or make a new one with +.").studioFullText(alignment: .center)
+                }
             }
         }
         .sheet(isPresented: $showSettings) { SettingsView() }

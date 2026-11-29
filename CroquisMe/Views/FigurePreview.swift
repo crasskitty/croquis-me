@@ -25,7 +25,7 @@ struct FrontBackPreview: View {
             ForEach(FigureView.allCases) { view in
                 VStack(spacing: 4) {
                     FigurePreview(figure: croquis.figure(view), style: style)
-                    Text(view.label).font(.caption).foregroundStyle(Studio.inkSecondary)
+                    Text(view.label).font(.caption).foregroundStyle(Studio.inkSecondary).studioFullText(alignment: .center)
                 }
             }
         }

@@ -75,7 +75,7 @@ struct BrushLibraryView: View {
         NavigationStack {
             List {
                 ForEach(library.categories, id: \.self) { category in
-                    Section(category) {
+                    Section {
                         ForEach(library.brushes(in: category)) { brush in
                             Button {
                                 if brush.isEraserDefault {
@@ -89,10 +89,10 @@ struct BrushLibraryView: View {
                                 HStack(spacing: 12) {
                                     BrushTipImage(brush: brush)
                                     VStack(alignment: .leading) {
-                                        Text(brush.name).foregroundStyle(Studio.ink)
-                                        Text(brush.source).font(.caption).foregroundStyle(Studio.inkSecondary)
+                                        Text(brush.name).foregroundStyle(Studio.ink).studioFullText()
+                                        Text(brush.source).font(.caption).foregroundStyle(Studio.inkSecondary).studioFullText()
                                     }
-                                    Spacer()
+                                    .frame(maxWidth: .infinity, alignment: .leading)
                                     if controller.activeBrush.id == brush.id { Image(systemName: "checkmark").foregroundStyle(Studio.madder) }
                                 }
                             }
@@ -104,11 +104,12 @@ struct BrushLibraryView: View {
                                 }
                             }
                         }
+                    } header: {
+                        Text(category).studioFullText()
                     }
                 }
             }
-            .navigationTitle("Brushes")
-            .navigationBarTitleDisplayMode(.inline)
+            .studioReadableTitle("Brushes")
             .toolbar {
                 ToolbarItem(placement: .topBarTrailing) {
                     Button("Import", systemImage: "square.and.arrow.down") { importing = true }
@@ -178,7 +179,7 @@ struct BrushSettingsView: View {
                     TextField("Category", text: $brush.category)
                     HStack {
                         BrushTipImage(brush: brush)
-                        Text(brush.shapePNG == nil ? "Round tip" : "Image tip")
+                        Text(brush.shapePNG == nil ? "Round tip" : "Image tip").studioFullText()
                     }
                     if brush.shapePNG == nil { slider("Hardness", $brush.hardness, 0...1) }
                 }
@@ -203,7 +204,7 @@ struct BrushSettingsView: View {
                 }
                 Section("Shape") {
                     Picker("Rotation", selection: $brush.rotationMode) {
-                        ForEach(BrushRotationMode.allCases) { Text($0.label).tag($0) }
+                        ForEach(BrushRotationMode.allCases) { Text($0.label).studioFullText().tag($0) }
                     }
                     slider("Angle (°)", $brush.angle, -180...180)
                     slider("Roundness", $brush.roundness, 0.05...1)
@@ -214,21 +215,22 @@ struct BrushSettingsView: View {
                 }
                 Section("Grain") {
                     if brush.grainPNG == nil {
-                        Text("No grain texture").foregroundStyle(Studio.inkSecondary)
+                        Text("No grain texture").foregroundStyle(Studio.inkSecondary).studioFullText()
                     } else {
                         slider("Grain scale", $brush.grainScale, 0.1...5)
                         slider("Grain depth", $brush.grainDepth, 0...1)
-                        Toggle("Grain moves with stroke", isOn: $brush.grainMovesWithStroke)
+                        Toggle(isOn: $brush.grainMovesWithStroke) {
+                            Text("Grain moves with stroke").studioFullText()
+                        }
                     }
                 }
                 Section {
                     slider("Wet mix", $brush.wetMix, 0...1)
-                } header: { Text("Wet mix") } footer: {
-                    Text("Stored and imported from Procreate, but not painted yet. Coming in a later version.")
+                } header: { Text("Wet mix").studioFullText() } footer: {
+                    Text("Stored and imported from Procreate, but not painted yet. Coming in a later version.").studioFullText()
                 }
             }
-            .navigationTitle(brush.name)
-            .navigationBarTitleDisplayMode(.inline)
+            .studioReadableTitle(brush.name)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
                 ToolbarItem(placement: .confirmationAction) {
@@ -240,11 +242,14 @@ struct BrushSettingsView: View {
 
     private func slider(_ title: String, _ value: Binding<Double>, _ range: ClosedRange<Double>) -> some View {
         VStack(alignment: .leading, spacing: 2) {
-            HStack {
+            HStack(alignment: .firstTextBaseline, spacing: 8) {
                 Text(title)
-                Spacer()
+                    .foregroundStyle(Studio.ink)
+                    .studioFullText()
+                    .frame(maxWidth: .infinity, alignment: .leading)
                 Text(String(format: abs(value.wrappedValue) >= 10 ? "%.0f" : "%.2f", value.wrappedValue))
                     .monospacedDigit().foregroundStyle(Studio.inkSecondary)
+                    .fixedSize()
             }
             Slider(value: value, in: range)
         }
@@ -327,13 +332,17 @@ struct ColorPanel: View {
                     slider("Brightness", $controller.color.brightness)
 
                     if !palettes.recent.isEmpty {
-                        Text("Recent").font(.caption).foregroundStyle(Studio.inkSecondary)
+                        Text("Recent").font(.caption).foregroundStyle(Studio.inkSecondary).studioFullText()
                         swatchRow(palettes.recent)
                     }
                     ForEach($palettes.palettes) { $palette in
                         VStack(alignment: .leading, spacing: 6) {
                             HStack {
-                                Text(palette.name).font(.subheadline.weight(.semibold))
+                                Text(palette.name)
+                                    .font(.subheadline.weight(.semibold))
+                                    .foregroundStyle(Studio.ink)
+                                    .studioFullText()
+                                    .frame(maxWidth: .infinity, alignment: .leading)
                                 Spacer()
                                 Menu {
                                     Button("Add current color", systemImage: "plus") { palette.colors.append(controller.color) }
@@ -355,8 +364,7 @@ struct ColorPanel: View {
                 }
                 .padding()
             }
-            .navigationTitle("Color")
-            .navigationBarTitleDisplayMode(.inline)
+            .studioReadableTitle("Color")
             .onAppear { hexText = controller.color.hex }
             .onChange(of: controller.color) { _, new in hexText = new.hex }
             .fileImporter(isPresented: $importing, allowedContentTypes: [.procreateSwatches, .data], allowsMultipleSelection: true) { result in
@@ -381,8 +389,11 @@ struct ColorPanel: View {
     }
 
     private func slider(_ title: String, _ value: Binding<Double>) -> some View {
-        HStack {
-            Text(title).frame(width: 90, alignment: .leading).font(.caption)
+        VStack(alignment: .leading, spacing: 2) {
+            Text(title)
+                .font(.caption)
+                .foregroundStyle(Studio.ink)
+                .studioFullText()
             Slider(value: value, in: 0...1)
         }
     }
@@ -416,14 +427,14 @@ struct LayersPanel: View {
             List {
                 if showGuide {
                     Section {
-                        Text("Touch and hold a layer to rename it, delete it, duplicate it, or merge it.")
-                        Text("The three lines on the right are for dragging to change the order. They are not a menu.")
+                        Text("Touch and hold a layer to rename it, delete it, duplicate it, or merge it.").studioFullText()
+                        Text("The three lines on the right are for dragging to change the order. They are not a menu.").studioFullText()
                         Button("Got it") {
                             guideSeen = true
                             showGuide = false
                         }
                     } header: {
-                        Text("How layers work")
+                        Text("How layers work").studioFullText()
                     }
                 }
                 Section {
@@ -438,35 +449,44 @@ struct LayersPanel: View {
                     }
                 } footer: {
                     if controller.stack.layers.count == 1 {
-                        Text("The last layer stays.")
+                        Text("The last layer stays.").studioFullText()
                     }
                 }
-                Section("Croquis (locked reference)") {
-                    Toggle("Show croquis", isOn: Binding(get: { controller.stack.showReference }, set: { controller.setReference(show: $0) }))
-                    HStack {
-                        Text("Opacity").font(.caption)
+                Section {
+                    Toggle(isOn: Binding(get: { controller.stack.showReference }, set: { controller.setReference(show: $0) })) {
+                        Text("Show croquis").studioFullText()
+                    }
+                    HStack(alignment: .firstTextBaseline) {
+                        Text("Opacity").font(.caption).foregroundStyle(Studio.ink).fixedSize()
                         Slider(value: Binding(get: { controller.stack.referenceOpacity }, set: { controller.setReference(opacity: $0) }), in: 0.05...1)
                     }
+                } header: {
+                    Text("Croquis (locked reference)").studioFullText()
                 }
                 if let active = controller.stack.activeLayer {
-                    Section("\(active.name)") {
-                        HStack {
-                            Text("Opacity").font(.caption)
+                    Section {
+                        HStack(alignment: .firstTextBaseline) {
+                            Text("Opacity").font(.caption).foregroundStyle(Studio.ink).fixedSize()
                             Slider(value: Binding(get: { active.opacity }, set: { controller.setLayerOpacity(active.id, $0) }), in: 0...1)
                         }
                         Picker("Blend mode", selection: Binding(get: { active.blendMode }, set: { mode in controller.updateLayer(active.id) { $0.blendMode = mode } })) {
-                            ForEach(LayerBlendMode.allCases) { Text($0.label).tag($0) }
+                            ForEach(LayerBlendMode.allCases) { Text($0.label).studioFullText().tag($0) }
                         }
-                        Toggle("Alpha lock", isOn: Binding(get: { active.alphaLocked }, set: { value in controller.updateLayer(active.id) { $0.alphaLocked = value } }))
-                        Toggle("Lock layer", isOn: Binding(get: { active.isLocked }, set: { value in controller.updateLayer(active.id) { $0.isLocked = value } }))
+                        Toggle(isOn: Binding(get: { active.alphaLocked }, set: { value in controller.updateLayer(active.id) { $0.alphaLocked = value } })) {
+                            Text("Alpha lock").studioFullText()
+                        }
+                        Toggle(isOn: Binding(get: { active.isLocked }, set: { value in controller.updateLayer(active.id) { $0.isLocked = value } })) {
+                            Text("Lock layer").studioFullText()
+                        }
+                    } header: {
+                        Text(active.name).studioFullText()
                     }
                 }
             }
             // The reorder handle takes the row's touches, so it is hidden while the name field is up.
             // An alert attached to this list does not present inside the studio popover on iPad.
             .environment(\.editMode, .constant(renamingID == nil ? .active : .inactive))
-            .navigationTitle("Layers · \(controller.view.label)")
-            .navigationBarTitleDisplayMode(.inline)
+            .studioReadableTitle("Layers · \(controller.view.label)")
             .toolbar {
                 ToolbarItem(placement: .topBarLeading) {
                     Button("Layer tips", systemImage: "questionmark.circle") { showGuide = true }
@@ -569,15 +589,20 @@ struct LayersPanel: View {
                 } else {
                     Text(layer.name)
                         .fontWeight(isActive ? .semibold : .regular)
+                        .foregroundStyle(Studio.ink)
+                        .studioFullText()
                         .onTapGesture {
                             if isActive { beginRename(layer) } else { controller.selectLayer(layer.id) }
                         }
                         .accessibilityAddTraits(.isButton)
                         .accessibilityHint(isActive ? "Renames this layer" : "Selects this layer")
                 }
-                Text("\(layer.blendMode.label) · \(Int(layer.opacity * 100))%").font(.caption).foregroundStyle(Studio.inkSecondary)
+                Text("\(layer.blendMode.label) · \(Int(layer.opacity * 100))%")
+                    .font(.caption)
+                    .foregroundStyle(Studio.inkSecondary)
+                    .studioFullText()
             }
-            Spacer()
+            .frame(maxWidth: .infinity, alignment: .leading)
             if layer.alphaLocked { Image(systemName: "checkerboard.rectangle").foregroundStyle(Studio.inkSecondary) }
             if layer.isLocked { Image(systemName: "lock.fill").foregroundStyle(Studio.inkSecondary) }
             if isRenaming {

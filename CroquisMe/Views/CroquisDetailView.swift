@@ -23,6 +23,7 @@ struct CroquisDetailView: View {
             Text("Name")
                 .font(.caption.weight(.semibold))
                 .foregroundStyle(Studio.inkSecondary)
+                .studioFullText()
             TextField("Croquis name", text: $croquis.name)
                 .textFieldStyle(.roundedBorder)
                 .font(.body)
@@ -50,10 +51,16 @@ struct CroquisDetailView: View {
                         .studioCard()
                     VStack(alignment: .leading, spacing: 14) {
                         nameField
-                        Text(croquis.inputSummary).foregroundStyle(Studio.inkSecondary)
+                        Text(croquis.inputSummary)
+                            .foregroundStyle(Studio.inkSecondary)
+                            .studioFullText()
                         if croquis.resolved.heightWasAssumed {
-                            Label(missingHeightNote, systemImage: "info.circle")
-                                .font(.caption).foregroundStyle(Studio.inkSecondary)
+                            Label {
+                                Text(missingHeightNote).studioFullText()
+                            } icon: {
+                                Image(systemName: "info.circle")
+                            }
+                            .font(.caption).foregroundStyle(Studio.inkSecondary)
                         }
                         Button("Measurements", systemImage: "ruler") { showInputs = true }
                             .buttonStyle(MadderButtonStyle())
@@ -63,7 +70,10 @@ struct CroquisDetailView: View {
                 }
 
                 HStack {
-                    Text("Designs").font(Studio.serif(.title3, weight: .semibold))
+                    Text("Designs")
+                        .font(Studio.serif(.title3, weight: .semibold))
+                        .foregroundStyle(Studio.ink)
+                        .studioFullText()
                     Spacer()
                     Button("Blank template", systemImage: "printer") { exportTemplate() }
                     Button("New design", systemImage: "plus") { newDesign() }
@@ -81,13 +91,13 @@ struct CroquisDetailView: View {
                 if croquis.designs.isEmpty {
                     Text("Start a design to sketch garments over this figure with Apple Pencil.")
                         .foregroundStyle(Studio.inkSecondary)
+                        .studioFullText()
                 }
             }
             .padding(24)
         }
         .studioScreen()
-        .navigationTitle(croquis.name)
-        .navigationBarTitleDisplayMode(.inline)
+        .studioReadableTitle(croquis.name)
         .navigationDestination(item: $openDesign) { design in StudioView(design: design) }
         .sheet(isPresented: $showInputs) { BodyInputView(croquis: croquis) }
         .sheet(item: $share) { files in ActivityView(items: files.urls) }
@@ -96,17 +106,21 @@ struct CroquisDetailView: View {
     private var figureControls: some View {
         VStack(alignment: .leading, spacing: 10) {
             Picker("Proportions", selection: Binding(get: { croquis.mode }, set: { croquis.mode = $0 })) {
-                ForEach(FigureMode.allCases) { Text($0.label).tag($0) }
+                ForEach(FigureMode.allCases) { Text($0.label).studioFullText(alignment: .center).tag($0) }
             }
             .pickerStyle(.segmented)
             Picker("Pose", selection: Binding(get: { croquis.pose }, set: { croquis.pose = $0 })) {
-                ForEach(FigurePose.allCases) { Text($0.label).tag($0) }
+                ForEach(FigurePose.allCases) { Text($0.label).studioFullText(alignment: .center).tag($0) }
             }
             .pickerStyle(.segmented)
-            Toggle("Outline only", isOn: Binding(get: { croquis.style.outlineOnly }, set: { croquis.style.outlineOnly = $0 }))
-            Toggle("Guide lines", isOn: Binding(get: { croquis.style.showGuides }, set: { croquis.style.showGuides = $0 }))
-            HStack {
-                Text("Line").font(.caption)
+            Toggle(isOn: Binding(get: { croquis.style.outlineOnly }, set: { croquis.style.outlineOnly = $0 })) {
+                Text("Outline only").studioFullText()
+            }
+            Toggle(isOn: Binding(get: { croquis.style.showGuides }, set: { croquis.style.showGuides = $0 })) {
+                Text("Guide lines").studioFullText()
+            }
+            HStack(alignment: .firstTextBaseline) {
+                Text("Line").font(.caption).foregroundStyle(Studio.ink).fixedSize()
                 Slider(value: Binding(get: { croquis.style.lineWeight }, set: { croquis.style.lineWeight = $0 }), in: 0.5...6)
             }
             if !croquis.style.outlineOnly {
@@ -137,8 +151,8 @@ struct CroquisDetailView: View {
             .frame(height: 200)
             .frame(maxWidth: .infinity)
             .background(Color.white, in: RoundedRectangle(cornerRadius: 10))
-            Text(design.name).font(.subheadline.weight(.semibold)).foregroundStyle(Studio.ink)
-            Text(design.updatedAt, style: .date).font(.caption).foregroundStyle(Studio.inkSecondary)
+            Text(design.name).font(.subheadline.weight(.semibold)).foregroundStyle(Studio.ink).studioFullText()
+            Text(design.updatedAt, style: .date).font(.caption).foregroundStyle(Studio.inkSecondary).studioFullText()
         }
         .studioCard()
     }

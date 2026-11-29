@@ -1,4 +1,4 @@
-# Croquis Me
+# My Croquis Catalog
 
 An iPad app (SwiftUI, iPadOS 17+) that makes **your own fashion croquis**: type your measurements
 and get a front **and** back figure that match your body. Then draw your designs on it with a real
@@ -73,9 +73,9 @@ SwiftBridging", by hiding the duplicate module map with a file overlay. It chang
 - **Brush import** (Brushes → Import, or drag files onto the canvas):
   - Procreate `.brush` and `.brushset` – reads the shape, grain and the main settings (size,
     opacity, spacing, streamline, jitter, pressure/tilt dynamics, azimuth, taper). Procreate has
-    far more settings than Croquis Me; the rest are ignored. Brushes look close, not identical.
+    far more settings than My Croquis Catalog; the rest are ignored. Brushes look close, not identical.
   - PNG/JPG – white = paint, used as a brush tip.
-  - `.croquisbrush` – Croquis Me's own JSON brush file (export any brush and share it).
+  - `.croquisbrush` – My Croquis Catalog's own JSON brush file (export any brush and share it).
   - Photoshop `.abr` – **not supported yet** (shows a clear message).
 - **Layers**: add, delete, duplicate, reorder (drag), hide, lock, opacity, blend modes (normal,
   multiply, screen, overlay, darken, lighten, add), alpha lock, merge down, clear. Front and back

@@ -212,7 +212,7 @@ struct StudioView: View {
                 Button("Front and back side by side (PNG)", systemImage: "rectangle.split.2x1") { exportSideBySide(pdf: false) }
                 Button("Front and back side by side (PDF)", systemImage: "rectangle.split.2x1.fill") { exportSideBySide(pdf: true) }
                 Button("Blank croquis template (PDF)", systemImage: "figure.stand") { exportTemplate() }
-                Button("Croquis Me file with layers", systemImage: "square.stack.3d.up") { exportDocument() }
+                Button("My Croquis Catalog file with layers", systemImage: "square.stack.3d.up") { exportDocument() }
                 Button("Photoshop PSD (coming later)", systemImage: "square.stack") {}.disabled(true)
             } label: {
                 Image(systemName: "ellipsis.circle")

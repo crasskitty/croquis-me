@@ -5,7 +5,7 @@
 	<key>CFBundleDevelopmentRegion</key>
 	<string>$(DEVELOPMENT_LANGUAGE)</string>
 	<key>CFBundleDisplayName</key>
-	<string>Croquis Me</string>
+	<string>My Croquis Catalog</string>
 	<key>CFBundleExecutable</key>
 	<string>$(EXECUTABLE_NAME)</string>
 	<key>CFBundleIconName</key>
@@ -29,7 +29,7 @@
 	<key>LSSupportsOpeningDocumentsInPlace</key>
 	<false/>
 	<key>NSPhotoLibraryAddUsageDescription</key>
-	<string>Croquis Me can save exported drawings to your photo library when you choose Save Image.</string>
+	<string>My Croquis Catalog can save exported drawings to your photo library when you choose Save Image.</string>
 	<key>UIApplicationSceneManifest</key>
 	<dict>
 		<key>UIApplicationSupportsMultipleScenes</key>
@@ -60,7 +60,7 @@
 				<string>public.data</string>
 			</array>
 			<key>UTTypeDescription</key>
-			<string>Croquis Me Brush</string>
+			<string>My Croquis Catalog Brush</string>
 			<key>UTTypeIdentifier</key>
 			<string>com.ashleyneale.croquisme.brush</string>
 			<key>UTTypeTagSpecification</key>
@@ -78,7 +78,7 @@
 				<string>public.archive</string>
 			</array>
 			<key>UTTypeDescription</key>
-			<string>Croquis Me Drawing</string>
+			<string>My Croquis Catalog Drawing</string>
 			<key>UTTypeIdentifier</key>
 			<string>com.ashleyneale.croquisme.document</string>
 			<key>UTTypeTagSpecification</key>

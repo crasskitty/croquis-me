@@ -20,7 +20,7 @@ struct Brush: Codable, Identifiable, Equatable {
     var id = UUID()
     var name: String
     var category: String = "Imported"
-    var source: String = "Croquis Me"
+    var source: String = "My Croquis Catalog"
 
     /// Grayscale PNG, white = ink. Nil means a round tip made from `hardness`.
     var shapePNG: Data?

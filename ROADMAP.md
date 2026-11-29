@@ -1,4 +1,4 @@
-# Croquis Me roadmap
+# My Croquis Catalog roadmap
 
 ## Next (finish v1)
 - Build in Xcode 16.2, fix any compile errors in the SwiftUI/Vision code, run on an iPad simulator

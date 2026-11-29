@@ -1,6 +1,6 @@
 # App Store listing (draft)
 
-**Name:** Croquis Me
+**Name:** My Croquis Catalog
 **Subtitle:** Your body, your fashion figure
 **Category:** Graphics & Design (secondary: Lifestyle)
 **Age rating:** 4+
@@ -9,7 +9,7 @@
 Sketch clothes on a figure that's actually shaped like you. Photo, measurements, or both.
 
 ## Description
-Croquis Me turns your measurements into a personal fashion croquis, front
+My Croquis Catalog turns your measurements into a personal fashion croquis, front
 and back, ready to design on.
 
 - Type your measurements in inches or centimetres. An average figure fills anything you leave empty.

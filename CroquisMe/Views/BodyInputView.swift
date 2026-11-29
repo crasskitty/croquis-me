@@ -87,7 +87,7 @@ struct BodyInputView: View {
         } header: {
             Text("Photo")
         } footer: {
-            Text("Stand facing the camera, whole body in frame from head to feet, arms a little away from your sides, in fitted clothes or underwear. The photo is read on this iPad with Apple Vision and never leaves it unless you turn on AI rendering and choose to send it.")
+            Text("Stand facing the camera, whole body in frame from head to feet, arms a little away from your sides, in fitted clothes or underwear. The photo is read on this iPad with Apple Vision and stays on this iPad.")
         }
     }
 

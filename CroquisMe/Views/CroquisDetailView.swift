@@ -6,7 +6,6 @@ struct CroquisDetailView: View {
     @Environment(\.modelContext) private var context
     @AppStorage(UnitPreference.key) private var unitRaw = LengthUnit.inches.rawValue
     @State private var showInputs = false
-    @State private var showGenerate = false
     @State private var openDesign: Design?
     @State private var share: ShareFiles?
 
@@ -36,7 +35,6 @@ struct CroquisDetailView: View {
                 HStack {
                     Text("Designs").font(Studio.serif(.title3, weight: .semibold))
                     Spacer()
-                    Button("AI rendering", systemImage: "sparkles") { showGenerate = true }
                     Button("Blank template", systemImage: "printer") { exportTemplate() }
                     Button("New design", systemImage: "plus") { newDesign() }
                         .buttonStyle(.borderedProminent)
@@ -62,7 +60,6 @@ struct CroquisDetailView: View {
         .navigationBarTitleDisplayMode(.inline)
         .navigationDestination(item: $openDesign) { design in StudioView(design: design) }
         .sheet(isPresented: $showInputs) { BodyInputView(croquis: croquis) }
-        .sheet(isPresented: $showGenerate) { GenerateSheet(croquis: croquis) }
         .sheet(item: $share) { files in ActivityView(items: files.urls) }
     }
 

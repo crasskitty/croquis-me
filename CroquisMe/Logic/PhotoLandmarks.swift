@@ -24,8 +24,7 @@ enum BodyJoint: String, Codable, CaseIterable {
     case root, leftHip, rightHip, leftKnee, rightKnee, leftAnkle, rightAnkle
 }
 
-/// What the app keeps from a photo. The photo itself is stored separately and never leaves the device
-/// unless the person turns on AI rendering and chooses to send it.
+/// What the app keeps from a photo. The photo itself is stored separately and stays on the device.
 struct PhotoLandmarks: Codable, Equatable {
     var imageWidth: Double
     var imageHeight: Double

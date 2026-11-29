@@ -17,8 +17,8 @@ if [ -f "$CLT_SWIFT/bridging.modulemap" ] && grep -q SwiftBridging "$CLT_SWIFT/m
 fi
 # shellcheck disable=SC2086
 swiftc -O $EXTRA -o "$OUT" \
-  CroquisMe/Logic/*.swift CroquisMe/Rendering/*.swift CroquisMe/Vision/*.swift CroquisMe/Generation/*.swift \
+  CroquisMe/Logic/*.swift CroquisMe/Rendering/*.swift CroquisMe/Vision/*.swift \
   CroquisMe/Engine/*.swift \
   Scripts/LogicCheck/main.swift 2>&1 | grep -E "error|warning: unre" || true
 test -x "$OUT"
-"$OUT" CroquisMe/Resources/comfyui_croquis_workflow_api.json CroquisMe/Engine/Shaders.metal
+"$OUT" CroquisMe/Engine/Shaders.metal

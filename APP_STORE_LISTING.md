@@ -3,7 +3,7 @@
 **Name:** Croquis Me
 **Subtitle:** Your body, your fashion figure
 **Category:** Graphics & Design (secondary: Lifestyle)
-**Age rating:** 4+ without AI rendering; 17+ if the AI backends with nudity options ship (see ROADMAP).
+**Age rating:** 4+
 
 ## Promotional text
 Sketch clothes on a figure that's actually shaped like you. Photo, measurements, or both.
@@ -28,8 +28,7 @@ croquis, fashion, sewing, design, sketch, figure, template, measurements, appare
 First release.
 
 ## Privacy (App Privacy answers)
-Data Not Collected. (Optional AI rendering sends a pose map to a server the user sets up; the
-developer receives nothing.)
+Data Not Collected. Photos, measurements, and drawings stay on the iPad. The developer receives nothing.
 
 ## Screenshots to make
 1. Body screen with photo and measurements.
